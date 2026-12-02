@@ -3,12 +3,17 @@ package com.krishagni.catissueplus.core.biospecimen.repository;
 
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import com.krishagni.catissueplus.core.common.access.SiteCpPair;
 
 import com.krishagni.catissueplus.core.biospecimen.domain.Participant;
 import com.krishagni.catissueplus.core.biospecimen.events.PmiDetail;
 import com.krishagni.catissueplus.core.common.repository.Dao;
 
 public interface ParticipantDao extends Dao<Participant> {
+	List<Participant> getCandidates(Long cpId, Map<String, Object> filters, int startAt, int maxResults,
+		Set<SiteCpPair> phiSiteCps, boolean useMrnSites);
 	
 	Participant getByUid(String uid);
 	

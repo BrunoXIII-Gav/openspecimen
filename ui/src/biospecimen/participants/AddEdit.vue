@@ -27,9 +27,9 @@
     <os-page-body>
       <!-- the lookup form is displayed only at the time of registering a new participant AND
            (two step registration is enabled or lookup fields are configured -->
-      <os-form ref="lookupForm" :schema="ctx.lookupFs" :data="dataCtx" v-if="showLookupForm && ctx.step == 'lookup'">
+      <os-form ref="lookupForm" :schema="ctx.lookupFs" :data="ctx.candidateData || dataCtx" v-if="showLookupForm && ctx.step == 'lookup'">
         <div>
-          <os-button primary :label="$t('common.buttons.lookup')" @click="lookup('lookupForm')" />
+          <os-button primary :label="$t('common.buttons.lookup')" @click="lookup('lookupForm')" :disabled="ctx.candidateLoading" />
 
           <os-button secondary :label="$t('common.buttons.back')" @click="back" v-if="ctx.history.length > 0" />
 
@@ -39,7 +39,8 @@
 
       <div class="participant-matches" v-else-if="ctx.step == 'choose_match'">
         <os-message type="info">
-          <span v-t="'participants.following_matches_found'">Following matching participant/s were found: </span>
+          <span v-if="ctx.candidateResults" v-t="'participants.following_candidates_found'">Participant candidates:</span>
+          <span v-else v-t="'participants.following_matches_found'">Following matching participant/s were found: </span>
         </os-message>
 
         <os-list-view class="os-list-shadowed-rows"
@@ -47,6 +48,7 @@
           :schema="ctx.selectMatchTs"
           :showRowActions="true"
           :expanded="ctx.expandedMatches"
+          :loading="ctx.candidateLoading"
           @rowClicked="viewMatchingParticipantDetails"
           ref="listView">
 
@@ -70,6 +72,11 @@
 
           <template #footer>
             <div>
+              <div class="candidate-pager" v-if="ctx.candidateResults && (ctx.candidateStartAt > 0 || ctx.candidateHaveMore)">
+                <os-pager :start-at="ctx.candidateStartAt" :have-more="ctx.candidateHaveMore"
+                  @previous="searchCandidatePage(ctx.candidateStartAt - candidatePageSize)"
+                  @next="searchCandidatePage(ctx.candidateStartAt + candidatePageSize)" />
+              </div>
               <os-divider />
 
               <div class="buttons">
@@ -143,6 +150,7 @@ import formUtil   from '@/common/services/FormUtil.js';
 import pvSvc      from '@/common/services/PermissibleValue.js';
 import routerSvc  from '@/common/services/Router.js';
 import util       from '@/common/services/Util.js';
+import {CANDIDATE_PAGE_SIZE, candidateLookupSchema, candidateFilters, candidateRows} from '@/biospecimen/services/participant-candidates.mjs';
 
 export default {
   props: ['cpr', 'participantId'],
@@ -172,6 +180,7 @@ export default {
     formUtil.createCustomFieldsMap(copy.participant);
 
     return {
+      candidatePageSize: CANDIDATE_PAGE_SIZE,
       dataCtx: {
         cpr: copy,
 
@@ -192,6 +201,14 @@ export default {
         lookupFields: [],
 
         lookupFs: {rows: []},
+        candidateMode: false,
+        candidateResults: false,
+        candidateLoading: false,
+        candidateData: null,
+        candidateFilters: {},
+        candidateStartAt: 0,
+        candidateHaveMore: false,
+        candidateRequest: 0,
 
         selectMatchTs: {columns: []},
 
@@ -252,11 +269,12 @@ export default {
       cpCtx.isAddPatientOnLookupFailEnabled(),
       cpCtx.getLockedParticipantFields(p.source),
       cpEventsQ,
-      eventRulesQ
+      eventRulesQ,
+      !cpr.id && !this.participantId ? cprSvc.getCandidateFields(cpCtx.cpId) : Promise.resolve(null)
     ];
 
     Promise.all(promises).then(
-      ([fields, layout, twoStep, addOnLookupFail, lockedFields, cpEvents, eventsRules]) => {
+      ([fields, layout, twoStep, addOnLookupFail, lockedFields, cpEvents, eventsRules, candidateFields]) => {
         const formSchema = this.ctx.addEditFs = formUtil.getFormSchema(fields, layout);
         if (!cpr.id || cpr.id <= 0) {
           formUtil.setDefaultValues(formSchema, this.dataCtx);
@@ -276,6 +294,13 @@ export default {
 
         this.ctx.lookupFields = lookupFields;
         this.ctx.lookupFs = {rows: lookupFields.map(field => ({ fields: [field] }))};
+        if (Array.isArray(candidateFields) && (twoStep || lookupFields.length > 0)) {
+          this.ctx.candidateMode = true;
+          this.ctx.lookupFs = candidateLookupSchema(fields, candidateFields);
+          lookupFields = this.ctx.lookupFields = this.ctx.lookupFs.rows.flatMap(row => row.fields);
+          this.ctx.candidateData = util.clone(this.dataCtx);
+          this.ctx.candidateData.cpr.registrationDate = null;
+        }
         if (lookupFields.length == 0) {
           this.ctx.twoStep = false;
         }
@@ -302,6 +327,11 @@ export default {
         }
       }
     );
+  },
+
+  beforeUnmount() {
+    ++this.ctx.candidateRequest;
+    this.ctx.matchDetailsRequest = (this.ctx.matchDetailsRequest || 0) + 1;
   },
 
   computed: {
@@ -398,10 +428,56 @@ export default {
         return;
       }
 
+      if (this.ctx.candidateMode && !this.dataCtx.cpr.id) {
+        const filters = candidateFilters(this.ctx.lookupFields, this.ctx.candidateData);
+        if (!Object.keys(filters).length) {
+          alertsSvc.error({code:'participants.candidate_search_required'});
+          return;
+        }
+        this.ctx.candidateFilters = filters;
+        Object.assign(this.dataCtx.cpr.participant, util.clone(this.ctx.candidateData.cpr.participant));
+        return this.searchCandidatePage(0, true);
+      }
+
       const {cpr} = this.dataCtx;
       cprSvc.getMatchingParticipants(cpr).then(
         matches => this._handleParticipantMatches(matches, {step: 'lookup', data: util.clone(cpr)})
       );
+    },
+
+    searchCandidatePage: async function(startAt, initial = false) {
+      if (this.ctx.candidateLoading || startAt < 0) return;
+      const request = ++this.ctx.candidateRequest;
+      this.ctx.candidateLoading = true;
+      try {
+        const page = await cprSvc.searchCandidates(this.dataCtx.cp.id, this.ctx.candidateFilters, startAt);
+        if (request !== this.ctx.candidateRequest) return;
+        this.ctx.candidateResults = true;
+        this.ctx.candidateStartAt = page.startAt;
+        this.ctx.candidateHaveMore = page.haveMore;
+        this.ctx.selectedMatch = null;
+        this.ctx.expandedMatches = [];
+        this.ctx.matchDetailsRequest = (this.ctx.matchDetailsRequest || 0) + 1;
+        this.ctx.cpr = this.ctx.consents = {};
+        this.ctx.matches = candidateRows(page.candidates, this.dataCtx.cp.id);
+        this.ctx.allowIgnoreMatches = this.ctx.addPatientOnLookupFail;
+        if (initial && !this.ctx.matches.length) {
+          if (!this.ctx.addPatientOnLookupFail) {
+            alertsSvc.error({code:'participants.no_matching_participant'});
+            return;
+          }
+          this.ctx.history.unshift({step:'lookup', data:util.clone(this.dataCtx.cpr)});
+          this.ctx.step = 'register';
+        } else {
+          this.ctx.step = 'choose_match';
+          this._loadSelectMatchTabSchema();
+          if (initial) this.ctx.history.unshift({step:'lookup', data:util.clone(this.dataCtx.cpr)});
+        }
+      } catch {
+        // HttpClient displays the server error; keep the current form/page available.
+      } finally {
+        if (request === this.ctx.candidateRequest) this.ctx.candidateLoading = false;
+      }
     },
 
     selectMatch: function({index}) {
@@ -411,13 +487,14 @@ export default {
     useSelectedMatch: function(match) {
       this.ctx.history.unshift({
         step: 'choose_match',
-        data: {cpr: util.clone(this.dataCtx.cpr), matches: util.clone(this.ctx.matches)}
+        data: this._matchHistory()
       });
 
       this._useSelectedMatch(match);
     },
 
     viewMatchingParticipantDetails: function(match) {
+      const request = this.ctx.matchDetailsRequest = (this.ctx.matchDetailsRequest || 0) + 1;
       const {expandedMatches} = this.ctx;
       if (expandedMatches && expandedMatches.length == 1 && expandedMatches[0] == match) {
         // close the expanded panel
@@ -435,6 +512,7 @@ export default {
       this.ctx.cpr = this.ctx.consents = {};
       this._loadCprDetails(match).then(
         ([cprDict, cpr, consents]) => {
+          if (request !== this.ctx.matchDetailsRequest) return;
           this.ctx.cprDict = cprDict;
           this.ctx.cpr = cpr;
           this.ctx.consents = consents;
@@ -468,7 +546,7 @@ export default {
 
         this.ctx.history.unshift({
           step: 'choose_match',
-          data: {cpr: util.clone(cpr), matches: util.clone(this.ctx.matches)}
+          data: this._matchHistory()
         });
 
         this.ctx.step = 'register';
@@ -479,6 +557,9 @@ export default {
     },
 
     back: function() {
+      ++this.ctx.candidateRequest;
+      this.ctx.candidateLoading = false;
+      this.ctx.matchDetailsRequest = (this.ctx.matchDetailsRequest || 0) + 1;
       const history = this.ctx.history;
       if (history.length == 0) {
         return;
@@ -494,9 +575,24 @@ export default {
       if (step == 'register' || step == 'lookup') {
         this.ctx.autoSelectedMatch = null;
         this.dataCtx.cpr = data;
+      } else if (step == 'choose_match') {
+        this.dataCtx.cpr = data.cpr;
+        this.ctx.matches = data.matches;
+        this.ctx.candidateResults = !!data.candidateResults;
+        this.ctx.candidateStartAt = data.candidateStartAt || 0;
+        this.ctx.candidateHaveMore = !!data.candidateHaveMore;
+        this.ctx.allowIgnoreMatches = data.allowIgnoreMatches;
+        this.ctx.expandedMatches = [];
       }
 
       this.ctx.step = step;
+    },
+
+    _matchHistory: function() {
+      const ctx = this.ctx;
+      return {cpr:util.clone(this.dataCtx.cpr), matches:util.clone(ctx.matches),
+        candidateResults:ctx.candidateResults, candidateStartAt:ctx.candidateStartAt,
+        candidateHaveMore:ctx.candidateHaveMore, allowIgnoreMatches:ctx.allowIgnoreMatches};
     },
 
     cancel: function() {
@@ -512,6 +608,7 @@ export default {
 
     _handleParticipantMatches(matches, action) {
       const ctx = this.ctx;
+      ctx.candidateResults = false;
 
       ctx.matches = matches = this._flattenMatches(matches);
       ctx.allowIgnoreMatches = matches.every(({matchedAttrs}) => matchedAttrs.length == 1 && matchedAttrs[0] == 'lnameAndDob');

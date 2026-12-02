@@ -4,6 +4,7 @@ import cpSvc    from '@/biospecimen/services/CollectionProtocol.js';
 import exprUtil from '@/common/services/ExpressionUtil.js';
 import formSvc  from '@/forms/services/Form.js';
 import http     from '@/common/services/HttpClient.js';
+import settingSvc from '@/common/services/Setting.js';
 
 import cprSchema from '@/biospecimen/schemas/participants/cpr.js';
 import addEditLayout from '@/biospecimen/schemas/participants/addedit.js';
@@ -12,6 +13,17 @@ import {isAutoPpid} from '@/biospecimen/services/cp-list-view.mjs';
 class CollectionProtocolRegistration {
 
   workflows = {};
+
+  async getCandidateFields(cpId) {
+    const settings = await settingSvc.getSetting('biospecimen', 'participant_lookup_flow');
+    // Preserve configured external/custom lookup integrations.
+    if (settings?.[0]?.value?.trim()) return null;
+    return http.get('participants/candidate-fields', {cpId});
+  }
+
+  searchCandidates(cpId, filters, startAt = 0) {
+    return http.post('participants/candidates', {cpId, filters, startAt});
+  }
 
   async getCpr(cprId) {
     return http.get('collection-protocol-registrations/' + cprId);

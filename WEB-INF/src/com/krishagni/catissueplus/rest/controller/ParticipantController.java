@@ -22,6 +22,8 @@ import com.krishagni.catissueplus.core.biospecimen.domain.Participant;
 import com.krishagni.catissueplus.core.biospecimen.events.MatchedParticipant;
 import com.krishagni.catissueplus.core.biospecimen.events.MatchedParticipantsList;
 import com.krishagni.catissueplus.core.biospecimen.events.ParticipantDetail;
+import com.krishagni.catissueplus.core.biospecimen.events.ParticipantCandidateSearch;
+import com.krishagni.catissueplus.core.biospecimen.events.ParticipantCandidatePage;
 import com.krishagni.catissueplus.core.biospecimen.services.ParticipantService;
 import com.krishagni.catissueplus.core.common.events.RequestEvent;
 import com.krishagni.catissueplus.core.common.events.ResponseEvent;
@@ -38,6 +40,20 @@ public class ParticipantController {
 	
 	@Autowired
 	private FormService formSvc;
+
+	@RequestMapping(method = RequestMethod.GET, value = "/candidate-fields")
+	@ResponseStatus(HttpStatus.OK)
+	@ResponseBody
+	public List<String> getCandidateFields(@RequestParam("cpId") Long cpId) {
+		return response(participantSvc.getCandidateFields(request(cpId)));
+	}
+
+	@RequestMapping(method = RequestMethod.POST, value = "/candidates")
+	@ResponseStatus(HttpStatus.OK)
+	@ResponseBody
+	public ParticipantCandidatePage searchCandidates(@RequestBody ParticipantCandidateSearch criteria) {
+		return response(participantSvc.searchCandidates(request(criteria)));
+	}
 
 	@RequestMapping(method = RequestMethod.GET, value = "/{id}")
 	@ResponseStatus(HttpStatus.OK)

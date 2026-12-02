@@ -2,6 +2,8 @@
 package com.krishagni.catissueplus.core.biospecimen.services;
 
 import java.util.List;
+import com.krishagni.catissueplus.core.biospecimen.events.ParticipantCandidateSearch;
+import com.krishagni.catissueplus.core.biospecimen.events.ParticipantCandidatePage;
 
 import com.krishagni.catissueplus.core.biospecimen.domain.Participant;
 import com.krishagni.catissueplus.core.biospecimen.events.MatchedParticipant;
@@ -11,6 +13,8 @@ import com.krishagni.catissueplus.core.common.events.RequestEvent;
 import com.krishagni.catissueplus.core.common.events.ResponseEvent;
 
 public interface ParticipantService {
+	ResponseEvent<List<String>> getCandidateFields(RequestEvent<Long> req);
+	ResponseEvent<ParticipantCandidatePage> searchCandidates(RequestEvent<ParticipantCandidateSearch> req);
 	ResponseEvent<List<MatchedParticipantsList>> getMatchingParticipants(RequestEvent<List<ParticipantDetail>> req);
 
 	ResponseEvent<ParticipantDetail> getParticipant(RequestEvent<Long> req);

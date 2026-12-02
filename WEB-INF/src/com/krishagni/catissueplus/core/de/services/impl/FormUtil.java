@@ -1,12 +1,14 @@
 package com.krishagni.catissueplus.core.de.services.impl;
 
 import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.List;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Configurable;
 
 import com.krishagni.catissueplus.core.de.repository.FormDao;
+import com.krishagni.catissueplus.core.biospecimen.services.impl.SystemEventForms;
 
 @Configurable
 public class FormUtil {
@@ -24,14 +26,13 @@ public class FormUtil {
 	}
 
 	public int deleteCpEntityForms(Long cpId) {
-		return deleteCpEntityForms(
-			cpId,
-			Arrays.asList(
+		List<String> types = new ArrayList<>(Arrays.asList(
 				"Participant", "ParticipantExtension",
 				"SpecimenCollectionGroup", "VisitExtension",
 				"Specimen", "SpecimenExtension", "SpecimenPrimaryExtension",
-				"SpecimenDerivedExtension", "SpecimenAliquotExtension", "SpecimenEvent")
-		);
+				"SpecimenDerivedExtension", "SpecimenAliquotExtension", "SpecimenEvent"));
+		SystemEventForms.EVENTS.forEach(event -> types.add(SystemEventForms.type(event)));
+		return deleteCpEntityForms(cpId, types);
 	}
 
 	public int deleteCpEntityForms(Long cpId, List<String> entityTypes) {

@@ -161,7 +161,7 @@ class SpecimenCollection {
       'label', 'barcode', 'additionalLabel', 'specimenClass', 'type', 'initialQty',
       'parentConsumedQty', 'concentration', 'storageLocation', 'collectionEvent', 'receivedEvent',
       'createdOn', 'createdBy', 'pathology', 'anatomicSite', 'laterality', 'biohazards',
-      'freezeThawCycles', 'comments', 'extensionDetail', 'externalIds', 'imageId'
+      'freezeThawCycles', 'comments', 'extensionDetail', 'externalIds', 'imageId', 'processingAdditionalForms'
     ];
     const build = row => {
       // Untouched requirements stay anticipated; do not create pending specimens

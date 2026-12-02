@@ -1,5 +1,7 @@
 package com.krishagni.catissueplus.core.de.services.impl;
 
+import com.krishagni.catissueplus.core.biospecimen.services.impl.SystemEventForms;
+
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.InputStream;
@@ -138,6 +140,9 @@ import krishagni.catissueplus.beans.FormRecordEntryBean;
 import krishagni.catissueplus.beans.FormRecordEntryBean.Status;
 
 public class FormServiceImpl implements FormService, InitializingBean {
+	@org.springframework.beans.factory.annotation.Autowired
+	private com.krishagni.catissueplus.core.biospecimen.services.impl.SystemEventFormService systemEventForms;
+
 	private static final LogUtil logger = LogUtil.getLogger(FormServiceImpl.class);
 
 	private static final String CP_FORM = "CollectionProtocol";
@@ -813,7 +818,7 @@ public class FormServiceImpl implements FormService, InitializingBean {
 				return ResponseEvent.userError(FormErrorCode.REC_NOT_FOUND);
 			}
 
-			if (recEntry.getFormCtxt().isSysForm()) {
+			if (recEntry.getFormCtxt().isSysForm() || SystemEventForms.isExtension(recEntry.getEntityType())) {
 				return ResponseEvent.userError(FormErrorCode.SYS_REC_DEL_NOT_ALLOWED);
 			}
 			
@@ -1313,6 +1318,14 @@ public class FormServiceImpl implements FormService, InitializingBean {
 		Long cpId     = input.getCollectionProtocol().getId();
 		String entity = input.getLevel();
 		Long formId   = input.getFormId();
+		if (SystemEventForms.isExtension(entity)) {
+			SystemEventForms.event(entity);
+			if (entityId != null || cpId == null || cpId == 0 || cpId < -1 || input.isSysForm() || formDao.isSystemForm(formId)) {
+				throw OpenSpecimenException.userError(CommonErrorCode.INVALID_INPUT, "system event association");
+			}
+			input.setMultiRecord(true);
+			input.setNotifEnabled(false);
+		}
 
 		FormContextBean formCtxt = formDao.getFormContext(entityId == null, entity, entityId == null ? cpId : entityId, formId);
 		if (formCtxt == null) {
@@ -1539,6 +1552,16 @@ public class FormServiceImpl implements FormService, InitializingBean {
 			accessObjectId = cpr.getParticipant().getId();
 		}
 		ProtocolContentAccess.getInstance().ensureFormAllowed(formContext.getEntityType(), accessObjectId, form.getId());
+		Long systemEventId = null;
+		if (SystemEventForms.isExtension(formContext.getEntityType())) {
+			Object value = appData.get("systemEventId");
+			if (!(value instanceof Number)) throw OpenSpecimenException.userError(RbacErrorCode.ACCESS_DENIED);
+			systemEventId = ((Number) value).longValue();
+			if (appData.get("formStatus") != null && !"COMPLETE".equals(appData.get("formStatus"))) {
+				throw OpenSpecimenException.userError(CommonErrorCode.INVALID_INPUT, "system event form status");
+			}
+			systemEventForms.validateWrite(formContext, objectId, systemEventId, recordId);
+		}
 		boolean isInsert = (recordId == null);
 		if (!isInsert && formContext.isSysForm()) {
 			if (isEditableEvent(form)) {
@@ -1589,7 +1612,7 @@ public class FormServiceImpl implements FormService, InitializingBean {
 
 		CollectionProtocol cp = null;
 		String entityType = formContext.getEntityType();
-		switch (entityType) {
+		switch (SystemEventForms.isExtension(entityType) ? "SpecimenEvent" : entityType) {
 			case "Participant" -> {
 				CollectionProtocolRegistration cpr = daoFactory.getCprDao().getById(objectId);
 				if (cpr == null) {
@@ -1676,6 +1699,7 @@ public class FormServiceImpl implements FormService, InitializingBean {
 		recordEntry.setUpdatedBy(userCtxt.getUserId());
 		recordEntry.setUpdatedTime(Calendar.getInstance().getTime());
 		recordEntry.setFormStatus(dataEntryStatus);
+		if (systemEventId != null) recordEntry.setSystemEventId(systemEventId);
 		formDao.saveOrUpdateRecordEntry(recordEntry);
 		formData.setRecordId(recordId);
 
@@ -1683,6 +1707,9 @@ public class FormServiceImpl implements FormService, InitializingBean {
 			EventPublisher.getInstance().publish(new FormDataSavedEvent(entityType, object, formData));
 		}
 
+		if (formContext.isSysForm() && SystemEventForms.EVENTS.contains(form.getName()) && object instanceof Specimen && appData.containsKey("additionalForms")) {
+			systemEventForms.save((Specimen) object, form.getName(), recordId, systemEventForms.inputs(appData.get("additionalForms")));
+		}
 		if (pde) {
 			savePdeAuditLog(recordEntry.getIdentifier(), isInsert);
 		}
@@ -2051,6 +2078,7 @@ public class FormServiceImpl implements FormService, InitializingBean {
 	}
 
 	private boolean isPhiAccessAllowed(String entityType, Long objectId) {
+		if (SystemEventForms.isExtension(entityType)) entityType = "SpecimenEvent";
 		boolean allowPhiAccess = false;
 		if (entityType.equals(PARTICIPANT_FORM) || Participant.EXTN.equals(entityType)) {
 			allowPhiAccess = AccessCtrlMgr.getInstance().ensureReadCprRights(objectId);
@@ -2235,7 +2263,7 @@ public class FormServiceImpl implements FormService, InitializingBean {
 			return;
 		}
 
-		String accessType = getCuratedEntityType(formCtxt.getEntityType());
+		String accessType = SystemEventForms.isExtension(formCtxt.getEntityType()) ? "Specimen" : getCuratedEntityType(formCtxt.getEntityType());
 		FormAccessChecker checker = formAccessCheckers.get(accessType);
 		if (checker == null || !checker.isUpdateAllowed(formCtxt)) {
 			throw OpenSpecimenException.userError(RbacErrorCode.ACCESS_DENIED);

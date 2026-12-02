@@ -66,6 +66,14 @@
           <os-field-references v-if="!cpr.contextOnly && !visit.contextOnly" :cp-id="dataCtx.cp.id" target="specimen" :cpr-id="cpr.id" :visit-id="visit.id"
             :specimen-id="dataCtx.specimen.id" :parent-id="dataCtx.specimen.parentId"
             :target-prefix="'specimen-edit-' + cpr.id + '-' + dataCtx.specimen.id" />
+          <template v-if="dataCtx.specimen.status == 'Collected'">
+            <SystemEventFields embedded v-if="dataCtx.specimen.lineage == 'New' && !isPooling" ref="collectionFields"
+              :cp-id="dataCtx.cp.id" :specimen-id="dataCtx.specimen.id" event="SpecimenCollectionEvent" v-model="ctx.collectionForms" />
+            <SystemEventFields embedded v-if="dataCtx.specimen.lineage == 'New' && !isPooling && dataCtx.specimen.receivedEvent?.receivedQuality && dataCtx.specimen.receivedEvent.receivedQuality != 'To be Received'" ref="receiptFields"
+              :cp-id="dataCtx.cp.id" :specimen-id="dataCtx.specimen.id" event="SpecimenReceivedEvent" v-model="ctx.receiptForms" />
+            <SystemEventFields embedded v-if="dataCtx.specimen.lineage != 'New'" ref="processingFields"
+              :cp-id="dataCtx.cp.id" :specimen-id="dataCtx.specimen.id" event="SpecimenChildrenEvent" v-model="ctx.processingForms" />
+          </template>
         </template>
         <div>
           <os-button primary :label="$t(isPooling ? 'specimens.create_pooled_specimen' :
@@ -80,6 +88,7 @@
 </template>
 
 <script>
+import SystemEventFields from '@/biospecimen/components/SystemEventFields.vue';
 import contentSvc from '@/common/services/ProtocolContent.js';
 
 import cpSvc        from '@/biospecimen/services/CollectionProtocol.js';
@@ -95,7 +104,7 @@ import FieldReferences from '@/biospecimen/components/FieldReferences.vue';
 import ConsentPendingNotice from '@/biospecimen/consents/PendingNotice.vue';
 
 export default {
-  components: {'os-field-references': FieldReferences, ConsentPendingNotice},
+  components: {'os-field-references': FieldReferences, ConsentPendingNotice, SystemEventFields},
   props: ['cpr', 'visit', 'specimen'],
 
   inject: ['cpViewCtx'],
@@ -275,7 +284,17 @@ export default {
         return;
       }
 
+      for (const name of ['collectionFields', 'receiptFields', 'processingFields']) {
+        if (this.$refs[name] && !await this.$refs[name].validate()) return;
+      }
       const toSave = this._getSavePayload();
+      if (this.$refs.collectionFields) {
+        toSave.collectionEvent = {...toSave.collectionEvent, additionalForms: this.ctx.collectionForms};
+      }
+      if (this.$refs.receiptFields) {
+        toSave.receivedEvent = {...toSave.receivedEvent, additionalForms: this.ctx.receiptForms};
+      }
+      if (this.$refs.processingFields) toSave.processingAdditionalForms = this.ctx.processingForms;
       this.ctx.saving = true;
       try {
         const saved = this.isPooling ? await specimenSvc.createPooled(toSave) : await specimenSvc.saveOrUpdate(toSave);

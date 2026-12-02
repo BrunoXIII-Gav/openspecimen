@@ -23,6 +23,10 @@ public class FormRecordEntryBean {
 	private Long objectId;
 	
 	private Long recordId;
+	private Long systemEventId;
+
+	public Long getSystemEventId() { return systemEventId; }
+	public void setSystemEventId(Long id) { systemEventId = id; }
 	
 	private Long updatedBy;
 	

@@ -9,6 +9,9 @@ import com.krishagni.catissueplus.core.common.events.UserSummary;
 
 @ListenAttributeChanges
 public class SpecimenEventDetail extends AttributeModifiedSupport {
+	private java.util.List<SpecimenFormRecordDetail> additionalForms;
+	public java.util.List<SpecimenFormRecordDetail> getAdditionalForms() { return additionalForms; }
+	public void setAdditionalForms(java.util.List<SpecimenFormRecordDetail> forms) { additionalForms = forms; }
 	private Long id;
 	
 	private Date time;

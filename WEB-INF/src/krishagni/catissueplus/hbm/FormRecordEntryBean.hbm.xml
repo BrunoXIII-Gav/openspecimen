@@ -18,6 +18,7 @@
     <property name="objectId" column="OBJECT_ID"/>
 
     <property name="recordId" column="RECORD_ID"/>
+    <property name="systemEventId" column="SYSTEM_EVENT_ID"/>
 
     <property name="updatedBy" column="UPDATED_BY"/>
 

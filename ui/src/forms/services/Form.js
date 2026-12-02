@@ -119,6 +119,7 @@ class Form {
   }
 
   getEntityType(type) {
+    if (type.startsWith('SpecimenEvent-')) type = 'SpecimenSystemEventExtension';
     if (type.lastIndexOf('-') != -1) {
       type = type.substring(0, type.lastIndexOf('-'));
     }
@@ -128,21 +129,25 @@ class Form {
   }
 
   isCpBasedAssociationType(entityType) {
+    if (entityType.startsWith('SpecimenEvent-')) entityType = 'SpecimenSystemEventExtension';
     const type = this.entityTypes[entityType];
     return type && type.cpBased;
   }
 
   isInstituteBasedAssociationType(entityType) {
+    if (entityType.startsWith('SpecimenEvent-')) entityType = 'SpecimenSystemEventExtension';
     const type = this.entityTypes[entityType];
     return type && type.instituteBased;
   }
 
   isAssociationEditAllowed(entityType) {
+    if (entityType.startsWith('SpecimenEvent-')) entityType = 'SpecimenSystemEventExtension';
     const type = this.entityTypes[entityType];
     return type && type.allowEdits;
   }
 
   isAssociationDeleteAllowed(entityType) {
+    if (entityType.startsWith('SpecimenEvent-')) entityType = 'SpecimenSystemEventExtension';
     const type = this.entityTypes[entityType];
     return type && type.allowDelete;
   }
@@ -190,6 +195,10 @@ class Form {
   labelsInitialised = false;
 
   entityTypes = {
+    'SpecimenSystemEventExtension': {
+      entityType: 'SpecimenSystemEventExtension', cpBased: true,
+      allowMultipleRecs: false, allowNotifs: false, allowEdits: false, allowDelete: true
+    },
     'CollectionProtocolExtension': {
       entityType: 'CollectionProtocolExtension',
       allowMultipleRecs: false,

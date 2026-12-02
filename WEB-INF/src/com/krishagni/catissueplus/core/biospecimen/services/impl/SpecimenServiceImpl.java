@@ -107,6 +107,9 @@ import edu.common.dynamicextensions.napi.FormData;
 import edu.common.dynamicextensions.domain.nui.Container;
 
 public class SpecimenServiceImpl implements SpecimenService, ObjectAccessor, ConfigChangeListener, InitializingBean {
+	@org.springframework.beans.factory.annotation.Autowired
+	private SystemEventFormService systemEventForms;
+
 
 	private static final LogUtil logger = LogUtil.getLogger(SpecimenServiceImpl.class);
 
@@ -1374,6 +1377,7 @@ public class SpecimenServiceImpl implements SpecimenService, ObjectAccessor, Con
 		}
 		EventPublisher.getInstance().publish(new SpecimenPreSaveEvent(existing, specimen));
 
+		boolean previouslyCollected = existing != null && existing.isCollected();
 		String prevStatus = null;
 		String prevRecv   = null;
 		if (existing != null) {
@@ -1468,6 +1472,16 @@ public class SpecimenServiceImpl implements SpecimenService, ObjectAccessor, Con
 			DeleteLogUtil.getInstance().log(specimen);
 		}
 
+		// Pool creation records its own event; it is not a new primary collection or receipt.
+		if (detail != null && !specimen.isDeleted() && systemEventForms != null &&
+			(previouslyCollected || specimen.getPooledEvent() == null)) {
+			if (specimen.isPrimary()) {
+				if (specimen.isCollected() && (!previouslyCollected || detail.getCollectionEvent() != null)) systemEventForms.save(specimen, SystemEventForms.COLLECTION, 0L, detail.getCollectionEvent() == null ? null : detail.getCollectionEvent().getAdditionalForms());
+				if (specimen.isReceived() && (!Specimen.isReceived(prevRecv) || detail.getReceivedEvent() != null)) systemEventForms.save(specimen, SystemEventForms.RECEIPT, 0L, detail.getReceivedEvent() == null ? null : detail.getReceivedEvent().getAdditionalForms());
+			} else if (specimen.isCollected() && (!previouslyCollected || detail.getProcessingAdditionalForms() != null)) {
+				systemEventForms.save(specimen, SystemEventForms.PROCESSING, 0L, detail.getProcessingAdditionalForms());
+			}
+		}
 		EventPublisher.getInstance().publish(new SpecimenSavedEvent(specimen));
 		specimen.prePrintChildrenLabels(prevStatus, prevRecv, getLabelPrinter());
 		return specimen;

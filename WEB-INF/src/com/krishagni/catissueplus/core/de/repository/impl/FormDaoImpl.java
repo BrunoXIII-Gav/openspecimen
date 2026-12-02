@@ -55,6 +55,12 @@ import krishagni.catissueplus.beans.FormContextBean;
 import krishagni.catissueplus.beans.FormRecordEntryBean;
 
 public class FormDaoImpl extends AbstractDao<FormContextBean> implements FormDao {
+	@Override
+	public List<FormRecordEntryBean> getSystemEventRecords(Long formCtxtId, Long objectId, Long eventId) {
+		Criteria<FormRecordEntryBean> query = createCriteria(FormRecordEntryBean.class, "record");
+		return query.add(query.eq("record.formCtxtId", formCtxtId)).add(query.eq("record.objectId", objectId))
+			.add(query.eq("record.systemEventId", eventId)).list();
+	}
 
 	@Override
 	public Class<FormContextBean> getType() {

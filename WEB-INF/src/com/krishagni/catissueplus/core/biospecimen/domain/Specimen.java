@@ -53,6 +53,7 @@ import com.krishagni.catissueplus.core.biospecimen.events.CollectionEventDetail;
 import com.krishagni.catissueplus.core.biospecimen.events.ReceivedEventDetail;
 import com.krishagni.catissueplus.core.biospecimen.repository.DaoFactory;
 import com.krishagni.catissueplus.core.biospecimen.services.impl.CpWorkflowTxnCache;
+import com.krishagni.catissueplus.core.biospecimen.services.impl.SystemEventForms;
 import com.krishagni.catissueplus.core.common.OpenSpecimenAppCtxProvider;
 import com.krishagni.catissueplus.core.common.PvAttributes;
 import com.krishagni.catissueplus.core.common.access.AccessCtrlMgr;
@@ -1202,8 +1203,7 @@ public class Specimen extends BaseExtensionEntity {
 		virtualize(null, "Specimen deleted");
 		updateAvailableStatus();
 		reconcileParentSpecimenQty(previousParentConsumption);
-		FormUtil.getInstance().deleteRecords(getCpId(), Arrays.asList(
-			"Specimen", "SpecimenEvent", EXTN, PRIMARY_EXTN, DERIVATIVE_EXTN, ALIQUOT_EXTN), getId());
+		FormUtil.getInstance().deleteRecords(getCpId(), getFormEntityTypes(), getId());
 		getDeleteEvents().add(SpecimenDeleteEvent.deleteEvent(this, getOpComments()));
 	}
 
@@ -1219,8 +1219,7 @@ public class Specimen extends BaseExtensionEntity {
 		setActivityStatus(Status.ACTIVITY_STATUS_ACTIVE.getStatus());
 		reconcileParentSpecimenQty(previousParentConsumption);
 		updateAvailableStatus();
-		FormUtil.getInstance().undeleteRecords(getCpId(), Arrays.asList(
-			"Specimen", "SpecimenEvent", EXTN, PRIMARY_EXTN, DERIVATIVE_EXTN, ALIQUOT_EXTN), getId());
+		FormUtil.getInstance().undeleteRecords(getCpId(), getFormEntityTypes(), getId());
 		getDeleteEvents().add(SpecimenDeleteEvent.undeleteEvent(this, getOpComments()));
 
 		if (includeChildren) {
@@ -1231,6 +1230,12 @@ public class Specimen extends BaseExtensionEntity {
 		}
 	}
 	
+	private List<String> getFormEntityTypes() {
+		List<String> types = new ArrayList<>(Arrays.asList("Specimen", "SpecimenEvent", EXTN, PRIMARY_EXTN, DERIVATIVE_EXTN, ALIQUOT_EXTN));
+		SystemEventForms.EVENTS.forEach(event -> types.add(SystemEventForms.type(event)));
+		return types;
+	}
+
 	public static boolean isCollected(String status) {
 		return COLLECTED.equals(status);
 	}

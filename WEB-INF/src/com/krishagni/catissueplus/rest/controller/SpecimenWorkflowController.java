@@ -14,6 +14,21 @@ import com.krishagni.catissueplus.core.common.events.ResponseEvent;
 @RequestMapping("/specimens")
 public class SpecimenWorkflowController {
 	@Autowired private SpecimenWorkflowService service;
+	@Autowired private com.krishagni.catissueplus.core.biospecimen.services.impl.SystemEventFormService eventForms;
+	@GetMapping("/system-event-form-events") @ResponseBody
+	public List<String> eventFormsEvents(@RequestParam("cpId") Long cpId) { return eventForms.applicableEvents(cpId); }
+	@GetMapping("/system-events") @ResponseBody
+	public List<Map<String, String>> systemEvents() { return eventForms.events(); }
+	@GetMapping("/system-event-forms") @ResponseBody
+	public List<Map<String, Object>> eventForms(@RequestParam("cpId") Long cpId, @RequestParam("event") String event,
+		@RequestParam(value="specimenId", required=false) Long specimenId, @RequestParam(value="eventId", defaultValue="0") Long eventId) {
+		return eventForms.load(cpId, event, specimenId, eventId);
+	}
+	@PutMapping("/{id}/system-event-forms") @ResponseBody
+	public boolean updateEventForms(@PathVariable("id") Long id, @RequestParam("cpId") Long cpId, @RequestParam("event") String event,
+		@RequestParam("eventId") Long eventId, @RequestBody List<com.krishagni.catissueplus.core.biospecimen.events.SpecimenFormRecordDetail> data) {
+		return eventForms.update(cpId, event, id, eventId, data);
+	}
 	@Autowired private com.krishagni.catissueplus.core.biospecimen.services.impl.SpecimenProcessingService processing;
 	@GetMapping("/processing-forms") @ResponseBody
 	public List<com.krishagni.catissueplus.core.de.events.FormCtxtSummary> processingForms(@RequestParam("cpId") Long cpId) {

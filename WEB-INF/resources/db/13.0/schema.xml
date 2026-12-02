@@ -203,4 +203,16 @@
       <column name="PROCESSING_FORM" type="${text.type}(255)" />
     </addColumn>
   </changeSet>
+  <changeSet author="codex" id="Additional form records belong to a specimen system event">
+    <addColumn tableName="CATISSUE_FORM_RECORD_ENTRY">
+      <column name="SYSTEM_EVENT_ID" type="${int.type}" />
+    </addColumn>
+    <createIndex tableName="CATISSUE_FORM_RECORD_ENTRY" indexName="OS_EVENT_FORM_INSTANCE_UQ" unique="true">
+      <column name="FORM_CTXT_ID" /><column name="OBJECT_ID" /><column name="SYSTEM_EVENT_ID" />
+    </createIndex>
+  </changeSet>
+  <changeSet author="codex" id="Form association entity types include specimen event destinations">
+    <modifyDataType tableName="CATISSUE_FORM_CONTEXT" columnName="ENTITY_TYPE" newDataType="${text.type}(128)" />
+    <modifyDataType tableName="CATISSUE_FORM_CONTEXT_AUD" columnName="ENTITY_TYPE" newDataType="${text.type}(128)" />
+  </changeSet>
 </databaseChangeLog>

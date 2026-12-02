@@ -205,7 +205,7 @@ class Specimen {
     return null;
   }
 
-  getEvents({id, lineage, createdOn}) {
+  getEvents({id, cpId, lineage, createdOn}) {
     const processedAt = ['Derived', 'Aliquot'].includes(lineage) && createdOn
       ? new Date(createdOn)
       : null;
@@ -213,8 +213,8 @@ class Specimen {
       ? processedAt
       : null;
 
-    return http.get('specimens/' + id + '/events').then(
-      records => {
+    return Promise.all([http.get('specimens/' + id + '/events'), cpId ? http.get('specimens/system-event-form-events', {cpId}) : Promise.resolve([])]).then(
+      ([records, extendedEvents]) => {
         const result = [];
         for (let ev of records) {
           for (let record of ev.records) {
@@ -242,7 +242,7 @@ class Specimen {
               // A custom specimen-event form can omit its own date field. In that
               // case, the event took place when this child specimen was processed.
               time: time || (!record.sysForm ? processingTime : null),
-              isEditable: !record.sysForm || ev.name == 'SpecimenCollectionEvent' || ev.name == 'SpecimenReceivedEvent'
+              isEditable: !record.sysForm || ev.name == 'SpecimenCollectionEvent' || ev.name == 'SpecimenReceivedEvent' || extendedEvents.includes(ev.name)
             });
           }
         }

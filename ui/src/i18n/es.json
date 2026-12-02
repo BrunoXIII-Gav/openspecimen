@@ -951,6 +951,7 @@
     "workflows_imported": "Flujos de trabajo importados"
   },
   "cps": {
+    "use_in_search": "Usar en búsqueda",
     "list": "Protocolos de Recolección",
     "add_consent_tier": "Agregar Consentimiento",
     "add_cpe": "Agregar Evento",
@@ -1397,6 +1398,9 @@
     "record_type_req": "El tipo de registro es obligatorio"
   },
   "forms": {
+    "system_event": "Evento",
+    "system_event_req": "Seleccione un evento.",
+    "event_fields_load_failed": "No se pudieron cargar los campos adicionales del evento.",
     "add_association": "Agregar asociación",
     "all_cps": "Todos los protocolos de recolección presentes y futuros",
     "all_institutes": "Todos los institutos presentes y futuros",
@@ -1411,6 +1415,7 @@
     "download_xml": "Descargar XML",
     "edit_association": "Actualizar asociación",
     "entities": {
+      "SpecimenSystemEventExtension": "Campos adicionales de evento de muestra",
       "CollectionProtocolExtension": "Campos personalizados del protocolo de recolección",
       "CommonParticipant": "Formularios de participante",
       "DistributionProtocolExtension": "Campos personalizados del protocolo de distribución",
@@ -1855,6 +1860,8 @@
     "witness": "Investigador que toma el consentimiento"
   },
   "participants": {
+    "following_candidates_found": "Se encontraron los siguientes participantes candidatos:",
+    "candidate_search_required": "Introduce al menos un criterio de búsqueda.",
     "no_list_access": "No tienes permiso para consultar este listado.",
     "add_participant": "Agregar Participante",
     "add_multiple_specimens": "Agregar Múltiples Muestras",

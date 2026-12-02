@@ -201,8 +201,16 @@ public class ProtocolContentAccess {
 		}
 	}
 
+	@Autowired private com.krishagni.catissueplus.core.de.repository.FormDao eventFormDao;
+
 	public boolean isFormAllowed(String entityType, Long objectId, Long formId) {
 		List<Long> cpIds = protocolIds(entityType, objectId);
+		if (com.krishagni.catissueplus.core.biospecimen.services.impl.SystemEventForms.isExtension(entityType)) {
+			String event = com.krishagni.catissueplus.core.biospecimen.services.impl.SystemEventForms.event(entityType);
+			var form = eventFormDao.getFormByName(event);
+			if (form == null || cpIds.isEmpty() || cpIds.stream().anyMatch(cpId -> !isAllowed(cpId, formKey(form.getId(), event), "SpecimenEvent"))) return false;
+			return cpIds.stream().allMatch(cpId -> isAllowed(cpId, "form:" + formId, entityType));
+		}
 		// Shared participant data must be permitted in every associated protocol.
 		return cpIds.stream().allMatch(cpId -> isAllowed(cpId, formKey(formId), entityType));
 	}

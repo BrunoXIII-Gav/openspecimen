@@ -25,11 +25,12 @@
         </button>
       </div>
 
-      <div v-if="activeFields.length > 0" class="os-field-settings-table">
+      <div v-if="activeFields.length > 0" class="os-field-settings-table" :class="{'participant-fields': activeModule == 'participant'}">
         <div class="header row">
           <div class="col order"></div>
           <div class="col visible" v-t="'cps.visible'">Visible</div>
           <div class="col required" v-t="'cps.required'">Required</div>
+          <div class="col search" v-if="activeModule == 'participant'" v-t="'cps.use_in_search'">Use in search</div>
           <div class="col field" v-t="'cps.field'">Field</div>
           <div class="col name" v-t="'cps.technical_name'">Technical Name</div>
         </div>
@@ -50,6 +51,10 @@
             <div class="col required">
               <input type="checkbox" v-model="item.required" :disabled="!item.canToggleRequired" @change="markModified">
               <span class="locked" v-if="item.requiredBySystem" v-t="'cps.locked'">Locked</span>
+            </div>
+            <div class="col search" v-if="activeModule == 'participant'">
+              <input v-if="item.canSearch" type="checkbox" v-model="item.useInSearch" :disabled="!item.visible"
+                :aria-label="$t('cps.use_in_search') + ': ' + item.caption" @change="markModified">
             </div>
             <div class="col field">
               <strong>{{ item.caption }}</strong>
@@ -87,6 +92,7 @@ import visitSchema from '@/biospecimen/schemas/visits/visit.js';
 import specimenSchema from '@/biospecimen/schemas/specimens/specimen.js';
 
 import cpResources from './Resources.js';
+import {CANDIDATE_FIELDS, configuredCandidateFields} from '@/biospecimen/services/participant-candidates.mjs';
 
 const EDITOR_META_KEY = 'osFieldsEditor';
 const MODULES = [
@@ -175,6 +181,10 @@ export default {
       const workflow = util.clone(this.cpWorkflowData || {});
       workflow.fields = this._buildVisibleFields().concat(this._getUnmanagedCpFields());
       workflow[EDITOR_META_KEY] = {version: 1};
+      const participants = this.modules.find(module => module.name == 'participant');
+      if (participants) {
+        workflow.candidateLookupFields = participants.fields.filter(field => field.visible && field.canSearch && field.useInSearch).map(field => field.name);
+      }
 
       cpSvc.saveWorkflow(this.cp.id, 'dictionary', workflow).then(
         () => {
@@ -311,6 +321,8 @@ export default {
         requiredBySystem,
         canHide: !requiredBySystem,
         canToggleRequired: !requiredBySystem,
+        canSearch: CANDIDATE_FIELDS.has(field.name),
+        useInSearch: configuredCandidateFields(this.cpWorkflowData.fields?.length ? this.cpWorkflowData : this.systemWorkflowData).includes(field.name),
         original: util.clone(currentField)
       };
     },
@@ -327,6 +339,10 @@ export default {
             const wfField = util.clone(field.original);
             wfField.caption = field.caption;
             wfField.optional = !field.required;
+            if (field.canSearch) {
+              wfField.lookupParticipant = !!field.useInSearch;
+              delete wfField.participantLookup;
+            }
             visibleFields.push(wfField);
           }
         )
@@ -392,6 +408,10 @@ export default {
   font-weight: 600;
   border-top: 1px solid #eee;
   background: #fafafa;
+}
+
+.os-field-settings-table.participant-fields .row {
+  grid-template-columns: 72px 80px 130px 130px minmax(150px, 1fr) minmax(180px, 280px);
 }
 
 .os-field-settings-table .row.muted {

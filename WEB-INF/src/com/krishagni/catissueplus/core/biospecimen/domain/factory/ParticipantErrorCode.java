@@ -50,6 +50,8 @@ public enum ParticipantErrorCode implements ErrorCode {
 
 	INVALID_LOOKUP_FLOW,
 
+	INVALID_CANDIDATE_SEARCH,
+
 	STAGED_ID_REQ,
 
 	STAGED_NOT_FOUND,

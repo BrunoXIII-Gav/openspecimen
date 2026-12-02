@@ -72,6 +72,7 @@
 </template>
 
 <script>
+import http from '@/common/services/HttpClient.js';
 import i18n    from '@/common/services/I18n.js';
 import formSvc from '@/forms/services/Form.js';
 import util    from '@/common/services/Util.js';
@@ -109,6 +110,7 @@ export default {
   created() {
     this._loadAssociations();
     this.ctx.getEntityTypes = this.getEntityTypes;
+    this.ctx.getSystemEvents = () => http.get('specimens/system-events');
   },
 
   methods: {
@@ -188,6 +190,7 @@ export default {
 
     _loadAssociations: async function() {
       const associations = await formSvc.getFormAssociations(this.form.formId);
+      if (associations.some(item => item.level.startsWith('SpecimenEvent-'))) this.systemEvents = await http.get('specimens/system-events');
       this.ctx.associations = associations.map(
         association => {
           association.allowEdits  = formSvc.isAssociationEditAllowed(association.level);
@@ -207,7 +210,9 @@ export default {
             }
           }
 
+          const event = association.level.startsWith('SpecimenEvent-') ? association.level.substring('SpecimenEvent-'.length) : null;
           association.level = formSvc.getEntityType(association.level);
+          if (event) association.level.entityTypeLabel += ' · ' + (this.systemEvents?.find(item => item.name == event)?.caption || event);
           return {formContext: association};
         }
       )
@@ -221,7 +226,7 @@ export default {
       } = association;
 
       const payload = {
-        formCtxtId, formId, level: level.entityType,
+        formCtxtId, formId, level: level.entityType == 'SpecimenSystemEventExtension' ? 'SpecimenEvent-' + association.systemEvent : level.entityType,
         collectionProtocol: allCps ? {id: -1} : (cp && cp.id > 0 ? cp : {id: -1}),
         entityId: level.cpBased ? null : (allInstitutes ? -1 : entityId),
         multiRecord, notifEnabled, dataInNotif, notifUserGroups

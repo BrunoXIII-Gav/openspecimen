@@ -86,6 +86,7 @@ public interface FormDao extends Dao<FormContextBean> {
 	FormRecordEntryBean getRecordEntry(Long recordId);
 	
 	public List<FormRecordEntryBean> getRecordEntries(Long formCtxtId, Long objectId);
+	public List<FormRecordEntryBean> getSystemEventRecords(Long formCtxtId, Long objectId, Long eventId);
 
 	List<FormRecordEntryBean> getReferenceRecordEntries(Long formCtxtId, Long objectId,
 		boolean onlyComplete, int startAt, int maxResults);

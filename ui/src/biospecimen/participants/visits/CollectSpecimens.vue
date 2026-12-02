@@ -18,6 +18,8 @@
             <details class="common-details" v-if="hasPrimaries && commonSchema.rows.length">
               <summary>{{ $t(hasCollectPrimaries ? (contentSvcAllowed('receipt') ? 'specimens.collection_matrix.common_details' : 'roles.content.collection_common') : 'specimens.receipt_matrix.common') }}</summary>
               <os-form ref="commonForm" :schema="commonSchema" :data="commonCtx" />
+              <SystemEventFields v-if="contentSvcAllowed('receipt')" ref="commonReceiptFields" :cp-id="cp.id"
+                event="SpecimenReceivedEvent" v-model="commonCtx.specimen.receivedEvent.additionalForms" />
               <os-button :label="$t('specimens.collection_matrix.apply_common')" @click="applyCommon" :disabled="saving" />
             </details>
             <section class="processing-section" v-for="group in processingGroups" :key="group.uid" v-show="processingForms.length">
@@ -49,6 +51,15 @@
                       :reference-prefix="'collection-' + rowItem.item.uid" @input="detailInput(rowItem.item)" />
                     <os-form :ref="'receipt-' + rowItem.item.uid" :schema="rowItem.item.receiptSchema" :data="rowItem.item"
                       v-if="rowItem.item.specimen.lineage == 'New' && rowItem.item.receiptSchema.rows.length" />
+                    <SystemEventFields v-if="rowItem.item.editable && rowItem.item.specimen.lineage == 'New' && contentSvcAllowed('collection')"
+                      :ref="'event-collection-' + rowItem.item.uid" :cp-id="cp.id" :specimen-id="rowItem.item.specimen.id" event="SpecimenCollectionEvent"
+                      v-model="rowItem.item.specimen.collectionEvent.additionalForms" />
+                    <SystemEventFields v-if="(rowItem.item.editable || rowItem.item.receiptEditable) && rowItem.item.specimen.lineage == 'New' && contentSvcAllowed('receipt') && rowItem.item.specimen.receivedEvent?.receivedQuality && rowItem.item.specimen.receivedEvent.receivedQuality != 'To be Received'"
+                      :ref="'event-receipt-' + rowItem.item.uid" :cp-id="cp.id" :specimen-id="rowItem.item.specimen.id" event="SpecimenReceivedEvent"
+                      v-model="rowItem.item.specimen.receivedEvent.additionalForms" />
+                    <SystemEventFields v-if="rowItem.item.editable && rowItem.item.specimen.lineage != 'New'"
+                      :ref="'event-processing-' + rowItem.item.uid" :cp-id="cp.id" :specimen-id="rowItem.item.specimen.id" event="SpecimenChildrenEvent"
+                      v-model="rowItem.item.specimen.processingAdditionalForms" />
                     <div class="processing-detail" v-if="rowItem.item.processing && processingForms.length && !rowItem.item.processingGroup.shared && rowItem.item.processingGroup.form">
                       <os-form :ref="'processing-' + rowItem.item.uid" :schema="processingSvc.effective(rowItem.item).schema"
                         :data="processingSvc.effective(rowItem.item).data" />
@@ -70,6 +81,7 @@
 
 <script>
 import contentSvc from '@/common/services/ProtocolContent.js';
+import SystemEventFields from '@/biospecimen/components/SystemEventFields.vue';
 import alertsSvc from '@/common/services/Alerts.js';
 import exprUtil from '@/common/services/ExpressionUtil.js';
 import formUtil from '@/common/services/FormUtil.js';
@@ -91,7 +103,7 @@ const COMMON_FIELDS = ['specimen.collectionEvent.time', 'specimen.collectionEven
   'specimen.receivedEvent.time', 'specimen.receivedEvent.user', 'specimen.receivedEvent.receivedQuality'];
 
 export default {
-  components: {ConsentPendingNotice},
+  components: {ConsentPendingNotice, SystemEventFields},
   props: ['cpr', 'visit'],
   inject: ['cpViewCtx'],
 
@@ -362,11 +374,33 @@ export default {
       row.specimen.availableQty = row.specimen.initialQty;
     },
 
-    applyCommon() {
+    async applyCommon() {
+      const receiptFields = this.$refs.commonReceiptFields;
+      const commonForms = receiptFields ? await receiptFields.getValues() : [];
+      if (commonForms === null) {
+        alertsSvc.error({code: 'forms.event_fields_load_failed'});
+        return;
+      }
       for (const row of this.rows.filter(row => (row.editable || row.receiptEditable) && row.specimen.lineage == 'New' && row.specimen.status == 'Collected')) {
         for (const name of COMMON_FIELDS.filter(name => row.editable || name.startsWith('specimen.receivedEvent.'))) {
           const value = exprUtil.getValue(this.commonCtx, name);
           if (value !== undefined && value !== null && value !== '') exprUtil.setValue(row, name, util.clone(value));
+        }
+        if (commonForms.length && this.contentSvcAllowed('receipt')) {
+          const receipt = row.specimen.receivedEvent = row.specimen.receivedEvent || {};
+          const records = util.clone(receipt.additionalForms || []);
+          for (const form of commonForms) {
+            const values = Object.fromEntries(Object.entries(form.data || {}).filter(([name, value]) =>
+              !['id', 'recordId', 'containerId', 'appData'].includes(name) &&
+              value !== undefined && value !== null && value !== ''));
+            if (!Object.keys(values).length) continue;
+            const existing = records.find(record => record.formCtxtId == form.formCtxtId);
+            if (existing) existing.data = {...existing.data, ...util.clone(values)};
+            else records.push({formId: form.formId, formCtxtId: form.formCtxtId, data: util.clone(values)});
+          }
+          receipt.additionalForms = records;
+          const refs = this.$refs['event-receipt-' + row.uid];
+          for (const ref of Array.isArray(refs) ? refs : refs ? [refs] : []) ref.updateValues(records);
         }
       }
       alertsSvc.success({code: 'specimens.collection_matrix.common_applied'});
@@ -414,6 +448,12 @@ export default {
           for (const prefix of ['details-', 'receipt-', 'processing-']) {
             const refs = this.$refs[prefix + row.uid];
             for (const form of refs ? (Array.isArray(refs) ? refs : [refs]) : []) valid = form.validate() && valid;
+          }
+        }
+        for (const row of this.expanded) {
+          for (const prefix of ['event-collection-', 'event-receipt-', 'event-processing-']) {
+            const refs = this.$refs[prefix + row.uid];
+            for (const form of refs ? (Array.isArray(refs) ? refs : [refs]) : []) valid = await form.validate() && valid;
           }
         }
         for (const group of this.processingGroups.filter(group => group.shared && group.form &&

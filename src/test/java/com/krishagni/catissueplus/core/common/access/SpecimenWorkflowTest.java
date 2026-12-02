@@ -38,6 +38,28 @@ public class SpecimenWorkflowTest {
 	private com.krishagni.catissueplus.core.biospecimen.repository.CprListCriteria navigationCriteria;
 	private boolean mrnRestricted;
 
+	private Object transactionAspect;
+	private java.lang.reflect.Field transactionTemplate;
+	private Object originalTransactionTemplate;
+
+	@Before public void setupTransactions() throws Exception {
+		try {
+			transactionAspect = com.krishagni.catissueplus.core.common.TransactionalInterceptor.class.getMethod("aspectOf").invoke(null);
+			transactionTemplate = com.krishagni.catissueplus.core.common.TransactionalInterceptor.class.getDeclaredField("txTmpl");
+			transactionTemplate.setAccessible(true); originalTransactionTemplate = transactionTemplate.get(transactionAspect);
+			((com.krishagni.catissueplus.core.common.TransactionalInterceptor)transactionAspect).setTransactionManager(new TestTransactions());
+		} catch (NoSuchMethodException unwoven) { }
+	}
+	@After public void restoreTransactions() throws Exception {
+		if (transactionAspect != null) transactionTemplate.set(transactionAspect, originalTransactionTemplate);
+	}
+	private static class TestTransactions extends org.springframework.transaction.support.AbstractPlatformTransactionManager {
+		@Override protected Object doGetTransaction() { return new Object(); }
+		@Override protected void doBegin(Object transaction, org.springframework.transaction.TransactionDefinition definition) { }
+		@Override protected void doCommit(org.springframework.transaction.support.DefaultTransactionStatus status) { }
+		@Override protected void doRollback(org.springframework.transaction.support.DefaultTransactionStatus status) { }
+	}
+
 	@Before public void setup() throws Exception {
 		Institute institute = new Institute(); institute.setId(1L);
 		Site site = new Site(); site.setId(1L); site.setInstitute(institute);

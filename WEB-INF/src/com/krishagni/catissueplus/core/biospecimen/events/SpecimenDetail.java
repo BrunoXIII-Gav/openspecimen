@@ -31,6 +31,9 @@ import com.krishagni.catissueplus.core.de.events.ExtensionDetail;
 
 @ListenAttributeChanges
 public class SpecimenDetail extends SpecimenInfo {
+	private java.util.List<SpecimenFormRecordDetail> processingAdditionalForms;
+	public java.util.List<SpecimenFormRecordDetail> getProcessingAdditionalForms() { return processingAdditionalForms; }
+	public void setProcessingAdditionalForms(java.util.List<SpecimenFormRecordDetail> forms) { processingAdditionalForms = forms; }
 
 	@Serial
 	private static final long serialVersionUID = -752005520158376620L;

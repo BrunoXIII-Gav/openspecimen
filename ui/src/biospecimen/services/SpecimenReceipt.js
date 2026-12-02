@@ -1,6 +1,6 @@
 import http from '@/common/services/HttpClient.js';
 
-const fields = ['receivedQuality', 'user', 'time', 'comments', 'receivedQtyDifferent', 'receivedQty', 'receivedQtyReason'];
+const fields = ['receivedQuality', 'user', 'time', 'comments', 'receivedQtyDifferent', 'receivedQty', 'receivedQtyReason', 'additionalForms'];
 
 class SpecimenReceipt {
   primaryReceived(specimen) {

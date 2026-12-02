@@ -5,6 +5,15 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Collections;
+import com.krishagni.catissueplus.core.biospecimen.WorkflowUtil;
+import com.krishagni.catissueplus.core.biospecimen.domain.CollectionProtocol;
+import com.krishagni.catissueplus.core.biospecimen.domain.CpWorkflowConfig;
+import com.krishagni.catissueplus.core.biospecimen.domain.factory.CpErrorCode;
+import com.krishagni.catissueplus.core.biospecimen.events.ParticipantCandidateSearch;
+import com.krishagni.catissueplus.core.biospecimen.events.ParticipantCandidatePage;
+import com.krishagni.catissueplus.core.biospecimen.matching.ParticipantCandidateFields;
+import com.krishagni.rbac.common.errors.RbacErrorCode;
 
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -52,6 +61,73 @@ public class ParticipantServiceImpl implements ParticipantService, ObjectAccesso
 
 	public void setLookupFactory(ParticipantLookupFactoryImpl lookupFactory) {
 		this.lookupFactory = lookupFactory;
+	}
+
+	@Override
+	@PlusTransactional
+	public ResponseEvent<List<String>> getCandidateFields(RequestEvent<Long> req) {
+		try {
+			ensureCandidateSearchRights(req.getPayload());
+			return ResponseEvent.response(candidateFields(req.getPayload()));
+		} catch (OpenSpecimenException error) {
+			return ResponseEvent.error(error);
+		} catch (Exception error) {
+			return ResponseEvent.serverError(error);
+		}
+	}
+
+	@Override
+	@PlusTransactional
+	public ResponseEvent<ParticipantCandidatePage> searchCandidates(RequestEvent<ParticipantCandidateSearch> req) {
+		try {
+			ParticipantCandidateSearch input = req.getPayload();
+			if (input == null || input.getStartAt() < 0 || input.getStartAt() % ParticipantCandidateSearch.PAGE_SIZE != 0) {
+				throw OpenSpecimenException.userError(ParticipantErrorCode.INVALID_CANDIDATE_SEARCH);
+			}
+			ensureCandidateSearchRights(input.getCpId());
+			var access = AccessCtrlMgr.getInstance().getParticipantReadAccess();
+			if (!access.admin && access.phiSiteCps.isEmpty()) throw OpenSpecimenException.userError(RbacErrorCode.ACCESS_DENIED);
+			Map<String, Object> filters = ParticipantCandidateFields.validate(input.getFilters(), candidateFields(input.getCpId()));
+			List<Participant> participants = daoFactory.getParticipantDao().getCandidates(input.getCpId(), filters,
+				input.getStartAt(), ParticipantCandidateSearch.PAGE_SIZE + 1, access.phiSiteCps,
+				AccessCtrlMgr.getInstance().isAccessRestrictedBasedOnMrn());
+			List<MatchedParticipant> candidates = new ArrayList<>();
+			for (Participant participant : participants.subList(0, Math.min(participants.size(), ParticipantCandidateSearch.PAGE_SIZE))) {
+				List<CollectionProtocolRegistration> registrations = new ArrayList<>();
+				for (CollectionProtocolRegistration registration : participant.getCprs()) {
+					if ("Disabled".equals(registration.getActivityStatus()) || "Disabled".equals(registration.getCollectionProtocol().getActivityStatus())) continue;
+					try {
+						if (AccessCtrlMgr.getInstance().ensureReadCprRights(registration)) registrations.add(registration);
+					} catch (OpenSpecimenException error) {
+						if (!error.containsError(RbacErrorCode.ACCESS_DENIED)) throw error;
+					}
+				}
+				if (!registrations.isEmpty()) candidates.add(new MatchedParticipant(ParticipantDetail.from(participant, false, registrations), List.of("candidate")));
+			}
+			return ResponseEvent.response(new ParticipantCandidatePage(candidates, input.getStartAt(), ParticipantCandidateSearch.PAGE_SIZE,
+				participants.size() > ParticipantCandidateSearch.PAGE_SIZE));
+		} catch (OpenSpecimenException error) {
+			return ResponseEvent.error(error);
+		} catch (Exception error) {
+			return ResponseEvent.serverError(error);
+		}
+	}
+
+	private void ensureCandidateSearchRights(Long cpId) {
+		if (cpId == null || cpId <= 0) throw OpenSpecimenException.userError(CpErrorCode.ID_REQ);
+		CollectionProtocol cp = daoFactory.getCollectionProtocolDao().getById(cpId);
+		if (cp == null || "Disabled".equals(cp.getActivityStatus())) throw OpenSpecimenException.userError(CpErrorCode.NOT_FOUND, cpId);
+		CollectionProtocolRegistration registration = new CollectionProtocolRegistration();
+		registration.setCollectionProtocol(cp);
+		registration.setParticipant(new Participant());
+		AccessCtrlMgr.getInstance().ensureCreateCprRights(registration);
+	}
+
+	private List<String> candidateFields(Long cpId) {
+		CpWorkflowConfig config = daoFactory.getCollectionProtocolDao().getCpWorkflows(cpId);
+		CpWorkflowConfig.Workflow dictionary = config == null ? null : config.getWorkflows().get("dictionary");
+		if (dictionary == null || dictionary.getData().isEmpty()) dictionary = WorkflowUtil.getInstance().getSysWorkflow("dictionary");
+		return ParticipantCandidateFields.resolve(dictionary == null ? Collections.emptyMap() : dictionary.getData());
 	}
 
 	@Override

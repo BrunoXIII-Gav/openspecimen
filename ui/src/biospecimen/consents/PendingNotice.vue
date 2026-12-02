@@ -69,9 +69,9 @@ export default {
 }
 
 .os-consent-pending-notice :deep(.p-message-warn) {
-  background: #fffbf0;
-  border-color: #e9dfc8;
-  color: #755c30;
+  background: #fdf2f2;
+  border-color: #ead1d1;
+  color: #8f3838;
 }
 
 .os-consent-pending-notice :deep(.p-message-wrapper) {

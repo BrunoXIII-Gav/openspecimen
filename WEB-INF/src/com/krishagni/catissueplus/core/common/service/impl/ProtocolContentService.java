@@ -36,6 +36,10 @@ public class ProtocolContentService {
 			"Participant", "ParticipantExtension", "CommonParticipant", "VisitExtension", "SpecimenCollectionGroup",
 			"Specimen", "SpecimenExtension", "SpecimenPrimaryExtension", "SpecimenDerivedExtension", "SpecimenAliquotExtension", "SpecimenEvent"))
 			.maxResults(Integer.MAX_VALUE);
+		List<String> eventTypes = new ArrayList<>(criteria.entityTypes());
+		eventTypes.addAll(com.krishagni.catissueplus.core.biospecimen.services.impl.SystemEventForms.EVENTS.stream()
+			.map(com.krishagni.catissueplus.core.biospecimen.services.impl.SystemEventForms::type).toList());
+		criteria.entityTypes(eventTypes);
 		if (cpId != null && cpId > 0) criteria.cpIds(Arrays.asList(cpId, -1L));
 		Map<Long, java.util.Set<String>> entityTypes = new LinkedHashMap<>();
 		for (var association : formDao.getEntityForms(criteria)) {

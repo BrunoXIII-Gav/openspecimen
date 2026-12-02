@@ -22,6 +22,10 @@
       <template v-if="ctx.eventAllowed">
       <os-form ref="eventForm" :schema="eventSchema" :data="eventCtx"
         v-if="recordId == 'SpecimenCollectionEvent' || recordId == 'SpecimenReceivedEvent'">
+        <template #static-fields>
+          <SystemEventFields embedded ref="eventFields" :cp-id="ctx.cp.id" :specimen-id="specimen.id" :event="recordId"
+            v-model="eventCtx.additionalForms" />
+        </template>
         <div>
           <os-button primary :label="$t('common.buttons.update')" @click="updateSpecimen" />
           <os-button text :label="$t('common.buttons.cancel')" @click="eventCancelled" />
@@ -38,6 +42,7 @@
 
 <script>
 
+import SystemEventFields from '@/biospecimen/components/SystemEventFields.vue';
 import alertsSvc  from '@/common/services/Alerts.js';
 import contentSvc from '@/common/services/ProtocolContent.js';
 import cpSvc      from '@/biospecimen/services/CollectionProtocol.js';
@@ -49,6 +54,7 @@ import specimenDisplay from '@/biospecimen/services/SpecimenDisplay.js';
 import util       from '@/common/services/Util.js';
 
 export default {
+  components: {SystemEventFields},
   props: ['cpr', 'visit', 'specimen', 'formId', 'formCtxtId', 'recordId'],
 
   inject: ['cpViewCtx'],
@@ -150,8 +156,8 @@ export default {
   },
 
   methods: {
-    updateSpecimen: function() {
-      if (!this.$refs.eventForm.validate()) {
+    updateSpecimen: async function() {
+      if (!this.$refs.eventForm.validate() || !await this.$refs.eventFields.validate()) {
         return;
       }
 
@@ -167,6 +173,7 @@ export default {
         toSave = {id, receivedEvent};
       }
 
+      (toSave.collectionEvent || toSave.receivedEvent).additionalForms = this.eventCtx.additionalForms;
       spmnSvc.saveOrUpdate(toSave).then(
         saved => {
           alertsSvc.success({code: msgKey});

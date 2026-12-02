@@ -147,6 +147,12 @@
                   <os-form ref="eventForms" :schema="eventFormSchema" :data="row.eventFormData" />
                 </td>
               </tr>
+              <tr v-if="status == 'Collected'">
+                <td :colspan="lineage == 'Derived' ? (manualLabels ? 5 : 4) : (manualLabels ? 3 : 2)">
+                  <SystemEventFields ref="systemEventForms" :cp-id="specimen.cpId" event="SpecimenChildrenEvent"
+                    v-model="row.processingAdditionalForms" />
+                </td>
+              </tr>
               </template>
             </tbody>
           </table>
@@ -175,6 +181,7 @@
 </template>
 
 <script>
+import SystemEventFields from '@/biospecimen/components/SystemEventFields.vue';
 import alertsSvc  from '@/common/services/Alerts.js';
 import cpSvc      from '@/biospecimen/services/CollectionProtocol.js';
 import routerSvc  from '@/common/services/Router.js';
@@ -190,7 +197,7 @@ import ConsentPendingNotice from '@/biospecimen/consents/PendingNotice.vue';
 let nextUid = 1;
 
 export default {
-  components: {ConsentPendingNotice},
+  components: {ConsentPendingNotice, SystemEventFields},
   props: ['cpr', 'visit', 'specimen'],
 
   data() {
@@ -504,6 +511,7 @@ export default {
         return;
       }
 
+      for (const form of this.$refs.systemEventForms || []) if (!await form.validate()) return;
       const eventFormsValid = !this.selectedEventForm || this.validateFormRefs(
         this.shareEventData ? 'sharedEventForm' : 'eventForms'
       );
@@ -538,7 +546,7 @@ export default {
           processAllParent: this.lineage == 'Derived' ? row.processAllParent : false,
           initialQty: this.childQuantity(row),
           availableQty: this.childQuantity(row),
-          extensionDetail: row.extensionDetail
+          extensionDetail: row.extensionDetail, processingAdditionalForms: row.processingAdditionalForms
         }));
         const saved = await specimenSvc.createMultiple({specimens: children, formRecords: this.getEventFormRecords()});
 

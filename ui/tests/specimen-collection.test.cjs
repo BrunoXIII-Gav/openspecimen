@@ -250,6 +250,14 @@ function editor(collect) {
     '@/common/services/ProtocolContent.js': contentAccess,
     '@/common/services/Util.js': {clone: copy},
     '@/common/services/FormUtil.js': {createCustomFieldsMap: () => {}},
+    '@/common/services/ExpressionUtil.js': {
+      getValue: (object, name) => name.split('.').reduce((value, key) => value?.[key], object),
+      setValue: (object, name, value) => {
+        const keys=name.split('.'), last=keys.pop();
+        const parent=keys.reduce((target, key) => target[key] || (target[key]={}), object);
+        parent[last]=value;
+      }
+    },
     '@/biospecimen/services/SpecimenCollection.js': {...svc,
       validate: svc.validate.bind(svc), buildSpecimens: svc.buildSpecimens.bind(svc), buildReceipts: svc.buildReceipts.bind(svc),
       saveMatrix: svc.saveMatrix.bind(svc), collect},
@@ -268,6 +276,38 @@ function editor(collect) {
   ctx.$nextTick = async () => {};
   return {ctx, routes, errors};
 }
+
+test('common receipt fields apply to selected primaries and preserve individual values in the saved payload', async () => {
+  const {ctx}=editor();
+  const primary=(id,editable,notes) => ({uid:String(id),receiptEditable:editable,editable:false,
+    specimen:{id,lineage:'New',status:'Collected',receivedEvent:{receivedQuality:'Acceptable',
+      additionalForms:[{formId:42,formCtxtId:5,data:{notes,temperature:id,optional:'Keep'}}]}}});
+  ctx.rows=[primary(100,true,'First'),primary(101,true,'Second'),primary(102,false,'Unselected'),
+    {editable:true,specimen:{id:103,lineage:'Derived',status:'Collected'}}];
+  ctx.commonCtx.specimen.receivedEvent={receivedQuality:'Acceptable',time:123,user:{id:2}};
+  const common=[{formId:42,formCtxtId:5,data:{notes:'Common',optional:'',count:0,flag:false,appData:{objectId:999}}}];
+  ctx.$refs.commonReceiptFields={getValues:async()=>copy(common)};
+  let displayed;
+  ctx.$refs['event-receipt-100']=[{updateValues:values=>{displayed=copy(values);}}];
+  await ctx.applyCommon();
+  assert.equal(displayed[0].data.notes,'Common');
+  assert.equal(displayed[0].data.temperature,100);
+  for (const row of ctx.rows.slice(0,2)) {
+    const data=row.specimen.receivedEvent.additionalForms[0].data;
+    assert.equal(data.notes,'Common');assert.equal(data.temperature,row.specimen.id);
+    assert.equal(data.optional,'Keep');assert.equal(data.count,0);assert.equal(data.flag,false);
+    assert.equal(data.appData,undefined);assert.equal(row.specimen.receivedEvent.user.id,2);
+  }
+  assert.equal(ctx.rows[2].specimen.receivedEvent.additionalForms[0].data.notes,'Unselected');
+  assert.equal(ctx.rows[3].specimen.receivedEvent,undefined);
+  ctx.rows[0].specimen.receivedEvent.additionalForms[0].data.notes='Individual edit';
+  assert.equal(ctx.rows[1].specimen.receivedEvent.additionalForms[0].data.notes,'Common');
+  assert.equal(common[0].data.notes,'Common');
+  const receipts=copy(service().svc.buildReceipts(ctx.rows));
+  assert.equal(receipts.length,2);
+  assert.equal(receipts[0].receivedEvent.additionalForms[0].data.notes,'Individual edit');
+  assert.equal(receipts[1].receivedEvent.additionalForms[0].data.notes,'Common');
+});
 
 test('matrix blocks duplicate submissions, returns to the saved visit and can retry server failures', async () => {
   let finish, calls = 0;
@@ -376,7 +416,7 @@ for (const lineage of ['Derived', 'Aliquot']) test('mounted ' + lineage + ' coll
     '@/common/services/ProtocolContent.js': contentAccess,
     '@/common/services/Util.js': util,
     '@/common/services/HttpClient.js': {
-      addListener() {}, removeListener() {}, get: async () => tree(),
+      addListener() {}, removeListener() {}, get: async url => url === 'specimens/system-event-forms' ? [] : tree(),
       post: async (url, data) => { requests.push({url, data: copy(data)}); return {visit: {id: 42, eventId: 2}}; }
     },
     '@/common/services/I18n.js': {msg: translate},
@@ -417,6 +457,7 @@ for (const lineage of ['Derived', 'Aliquot']) test('mounted ' + lineage + ' coll
     component.render = module.exports.render;
     return component;
   };
+  mocks['@/biospecimen/components/SystemEventFields.vue'] = rendered('biospecimen/components/SystemEventFields.vue');
   const component = rendered('biospecimen/participants/visits/CollectSpecimens.vue');
   const table = rendered('common/components/TableForm.vue');
   const form = rendered('common/components/Form.vue');

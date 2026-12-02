@@ -34,6 +34,7 @@ import com.krishagni.rbac.common.errors.RbacErrorCode;
 public class SpecimenWorkflowService {
 	@Autowired private DaoFactory daoFactory;
 	@Autowired private SpecimenService specimenService;
+	@Autowired private SystemEventFormService systemEventForms;
 
 	@PlusTransactional
 	public ResponseEvent<Map<String, Object>> getContext(Long id) {
@@ -178,6 +179,7 @@ public class SpecimenWorkflowService {
 				specimen.updateAvailableStatus();
 				specimen.setUpdated(true);
 				daoFactory.getSpecimenDao().saveOrUpdate(specimen, true);
+				if (systemEventForms != null) systemEventForms.save(specimen, SystemEventForms.RECEIPT, 0L, ordered.get(specimen.getId()).getReceivedEvent().getAdditionalForms());
 				EventPublisher.getInstance().publish(new SpecimenSavedEvent(specimen));
 			}
 			return ResponseEvent.response(new ArrayList<>(ordered.keySet()));

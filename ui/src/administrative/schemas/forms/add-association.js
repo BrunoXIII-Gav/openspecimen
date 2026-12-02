@@ -20,6 +20,14 @@ export default {
         ]
       },
       {
+        fields: [{
+          labelCode: 'forms.system_event', name: 'association.systemEvent', type: 'dropdown',
+          listSource: {displayProp: 'caption', selectProp: 'name', loadFn: ({context}) => context.formData.getSystemEvents()},
+          validations: {required: {messageCode: 'forms.system_event_req'}},
+          showWhen: "association.level && association.level.entityType == 'SpecimenSystemEventExtension'"
+        }]
+      },
+      {
         fields: [
           {
             inlineLabelCode: 'forms.all_cps',

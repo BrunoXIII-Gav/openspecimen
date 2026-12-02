@@ -984,6 +984,7 @@
   },
 
   "cps": {
+    "use_in_search": "Use in search",
     "list": "Collection Protocols",
     "add_consent_tier": "Add Consent",
     "add_cpe": "Add Event",
@@ -1441,6 +1442,9 @@
   },
 
   "forms": {
+    "system_event": "Event",
+    "system_event_req": "Select an event.",
+    "event_fields_load_failed": "Could not load the event custom fields.",
     "add_association": "Add Association",
     "all_cps": "All Present and Future Collection Protocols",
     "all_institutes": "All Present and Future Institutes",
@@ -1455,6 +1459,7 @@
     "download_xml": "Download XML",
     "edit_association": "Update Association",
     "entities": {
+      "SpecimenSystemEventExtension": "Specimen system event custom fields",
       "CollectionProtocolExtension": "Collection Protocol Custom Fields",
       "CommonParticipant": "Participant Forms",
       "DistributionProtocolExtension": "Distribution Protocol Custom Fields",
@@ -1906,6 +1911,8 @@
   },
 
   "participants": {
+    "following_candidates_found": "The following participant candidates were found:",
+    "candidate_search_required": "Enter at least one search criterion.",
     "no_list_access": "You do not have permission to view this list.",
     "add_participant": "Add Participant",
     "add_multiple_specimens": "Add Multiple Specimens",

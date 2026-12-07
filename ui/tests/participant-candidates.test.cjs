@@ -20,8 +20,27 @@ async function component(service = {}) {
     '@/common/services/Util.js':{clone}
   };
   const module = {exports:{}};
-  vm.runInNewContext(code, {module, exports:module.exports, require:name=>dependencies[name] || {}});
+  vm.runInNewContext(code, {module, exports:module.exports, require:name=>dependencies[name] || {}, setTimeout:callback=>callback()});
   return module.exports.default;
+}
+
+async function registration(service = {}, autoMpi = true) {
+  const view = await component(service);
+  const instance = {
+    $ui: {global: {appProps: {auto_empi_enabled: autoMpi}}},
+    $refs: {lookupForm: {validate: () => true}, cprForm: {scrollToTop() {}}},
+    showLookupForm: true,
+    dataCtx: {cp: {id: 1}, cpr: {cpId: 1, participant: {source: 'OpenSpecimen', lastName: 'Palacios'}}},
+    ctx: {
+      step: 'lookup', candidateMode: true, candidateRequest: 0, candidateLoading: false,
+      addPatientOnLookupFail: true, history: [],
+      lookupFields: [{name: 'cpr.participant.empi'}, {name: 'cpr.participant.lastName'}],
+      candidateData: {cpr: {participant: {empi: '2345234', lastName: 'Palacios'}}}
+    }
+  };
+  for (const [name, method] of Object.entries(view.methods)) instance[name] = method.bind(instance);
+  instance._navToNextView = () => {};
+  return instance;
 }
 
 test('protocol fields use explicit choices, including none, and keep omitted fields hidden', async () => {
@@ -92,4 +111,74 @@ test('a pending search cannot navigate after Back invalidates it', async () => {
   await pending;
   assert.equal(instance.ctx.step,'lookup');
   assert.equal(instance.ctx.candidateLoading,false);
+});
+
+test('an unmatched patient ID is used for searching but omitted from the new registration and save payload', async () => {
+  let filters, saved;
+  const instance = await registration({
+    searchCandidates: async (cpId, criteria) => {
+      filters = criteria;
+      return {startAt: 0, haveMore: false, candidates: []};
+    },
+    saveOrUpdate: async cpr => { saved = cpr; return cpr; }
+  });
+  await instance.lookup();
+  assert.equal(filters['cpr.participant.empi'], '2345234');
+  assert.equal(instance.ctx.step, 'register');
+  assert.equal(instance.dataCtx.cpr.participant.empi, undefined);
+  assert.equal(instance.dataCtx.cpr.participant.lastName, 'Palacios');
+  instance._saveOrUpdate(instance.dataCtx.cpr);
+  assert.equal('empi' in saved.participant, false);
+  assert.equal(saved.participant.lastName, 'Palacios');
+
+  instance.back();
+  assert.equal(instance.ctx.step, 'lookup');
+  assert.equal(instance.ctx.candidateData.cpr.participant.empi, '2345234');
+});
+
+test('the legacy lookup also clears the automatic patient ID when continuing without matches', async () => {
+  const instance = await registration();
+  instance.ctx.candidateMode = false;
+  instance.dataCtx.cpr.participant.empi = '2345234';
+  const action = {step: 'lookup', data: clone(instance.dataCtx.cpr)};
+  instance._handleParticipantMatches([], action);
+  assert.equal(instance.ctx.step, 'register');
+  assert.equal(instance.dataCtx.cpr.participant.empi, undefined);
+  assert.equal(instance.dataCtx.cpr.participant.lastName, 'Palacios');
+  assert.equal(instance.ctx.history[0].data.participant.empi, '2345234');
+});
+
+test('ignoring candidates clears the search ID before registering a new patient', async () => {
+  const instance = await registration();
+  instance.ctx.step = 'choose_match';
+  instance.ctx.history = [{step: 'lookup', data: clone(instance.dataCtx.cpr)}];
+  instance.ctx.matches = [{participant: {id: 8, empi: 'EXISTING'}}];
+  instance.dataCtx.cpr.participant.empi = '2345234';
+  instance.ignoreMatches();
+  assert.equal(instance.ctx.step, 'register');
+  assert.equal(instance.dataCtx.cpr.participant.empi, undefined);
+  assert.equal(instance.ctx.matches[0].participant.empi, 'EXISTING');
+  assert.equal(instance.ctx.history[0].data.cpr.participant.empi, '2345234');
+});
+
+test('selecting an existing patient preserves their patient ID in the registration and save payload', async () => {
+  let saved;
+  const instance = await registration({saveOrUpdate: async cpr => { saved = cpr; return cpr; }});
+  instance.dataCtx.cpr.participant.empi = '2345234';
+  instance.cpViewCtx = {getLockedParticipantFields: async () => []};
+  await instance._useSelectedMatch({participant: {id: 8, empi: 'EXISTING', registeredCps: []}});
+  assert.equal(instance.ctx.step, 'register');
+  assert.equal(instance.dataCtx.cpr.participant.empi, 'EXISTING');
+  instance._saveOrUpdate(instance.dataCtx.cpr);
+  assert.equal(saved.participant.id, 8);
+  assert.equal(saved.participant.empi, 'EXISTING');
+});
+
+test('manual patient IDs remain available when automatic numbering is disabled', async () => {
+  const instance = await registration({
+    searchCandidates: async () => ({startAt: 0, haveMore: false, candidates: []})
+  }, false);
+  await instance.lookup();
+  assert.equal(instance.ctx.step, 'register');
+  assert.equal(instance.dataCtx.cpr.participant.empi, '2345234');
 });

@@ -467,6 +467,7 @@ export default {
             return;
           }
           this.ctx.history.unshift({step:'lookup', data:util.clone(this.dataCtx.cpr)});
+          this._clearLookupMpi();
           this.ctx.step = 'register';
         } else {
           this.ctx.step = 'choose_match';
@@ -549,6 +550,7 @@ export default {
           data: this._matchHistory()
         });
 
+        this._clearLookupMpi();
         this.ctx.step = 'register';
       } else {
         // save the registration if no lookup form was displayed to the user
@@ -600,6 +602,13 @@ export default {
       this._navToNextView(this.dataCtx.cpr);
     },
 
+    _clearLookupMpi: function() {
+      const {cpr} = this.dataCtx;
+      if (this.$ui.global.appProps.auto_empi_enabled && !(cpr.id > 0) && !(cpr.participant.id > 0)) {
+        delete cpr.participant.empi;
+      }
+    },
+
     _saveOrUpdate: function(cpr) {
       const toSave = util.clone(cpr);
       toSave.participant.source = 'OpenSpecimen';
@@ -635,6 +644,7 @@ export default {
           if (!this.showLookupForm) {
             this._saveOrUpdate(this.dataCtx.cpr);
           } else {
+            this._clearLookupMpi();
             this.ctx.step = 'register';
             setTimeout(() => this.$refs.cprForm.scrollToTop(), 500);
             this.ctx.history.unshift(action);

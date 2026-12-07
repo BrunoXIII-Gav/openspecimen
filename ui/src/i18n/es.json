@@ -3058,7 +3058,7 @@
       "mpi_sequence": "Ajustar secuencia de MPI",
       "mpi_sequence_current": "Próximo número actual de MPI",
       "mpi_sequence_next": "Próximo número de MPI",
-      "mpi_sequence_note": "Los MPI existentes no se modifican.",
+      "mpi_sequence_note": "Puede indicar un número menor al actual. Al generar nuevos MPI se omitirán los números ocupados y se usará el siguiente libre. Los MPI existentes no se modifican.",
       "mpi_generator": "Generador personalizado de MPI",
       "mpi_generator_desc": "Clase Java personalizada para la generación automática del ID Paciente (MPI).",
       "mpi_pattern": "Patrón RegEx de MPI",

@@ -54,6 +54,11 @@ public class UniqueIdGeneratorImpl extends AbstractDao<KeySequence> implements U
 
 	@Override
 	public boolean setNextUniqueId(String type, String id, Long nextUniqueId) {
+		return setNextUniqueId(type, id, nextUniqueId, false);
+	}
+
+	@Override
+	public boolean setNextUniqueId(String type, String id, Long nextUniqueId, boolean allowDecrease) {
 		if (nextUniqueId == null || nextUniqueId < 1) {
 			return false;
 		}
@@ -69,7 +74,7 @@ public class UniqueIdGeneratorImpl extends AbstractDao<KeySequence> implements U
 		}
 
 		KeySequence seq = seqs.iterator().next();
-		if (nextUniqueId <= seq.getSequence()) {
+		if (!allowDecrease && nextUniqueId <= seq.getSequence()) {
 			return false;
 		}
 

@@ -316,22 +316,17 @@ public class ConfigurationServiceImpl implements ConfigurationService, Initializ
 				return ResponseEvent.userError(CommonErrorCode.INVALID_INPUT, "An MPI format must be configured before adjusting the MPI sequence");
 			}
 
-			String mpi;
 			try {
-				mpi = String.format(mpiFormat, nextMpiNumber);
+				if (String.format(mpiFormat, nextMpiNumber).equals(String.format(mpiFormat, nextMpiNumber - 1))) {
+					return ResponseEvent.userError(CommonErrorCode.INVALID_INPUT, "The configured MPI format must include the sequence number");
+				}
 			} catch (IllegalArgumentException iae) {
 				return ResponseEvent.userError(CommonErrorCode.INVALID_INPUT, "The configured MPI format is invalid");
 			}
 
-			if (daoFactory.getParticipantDao().getByEmpi(mpi) != null) {
-				return ResponseEvent.userError(CommonErrorCode.INVALID_INPUT, "MPI already exists: " + mpi);
-			}
-
-			boolean updated = daoFactory.getUniqueIdGenerator().setNextUniqueId("MPI", "MPI", nextMpiNumber);
+			boolean updated = daoFactory.getUniqueIdGenerator().setNextUniqueId("MPI", "MPI", nextMpiNumber, true);
 			if (!updated) {
-				return ResponseEvent.userError(
-					CommonErrorCode.INVALID_INPUT,
-					"The next MPI number must be greater than or equal to " + getNextMpiSequenceNumber());
+				return ResponseEvent.userError(CommonErrorCode.INVALID_INPUT, "The next MPI number must be a positive integer");
 			}
 
 			return ResponseEvent.response(nextMpiNumber);

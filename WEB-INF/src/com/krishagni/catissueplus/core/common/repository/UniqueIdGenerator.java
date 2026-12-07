@@ -17,4 +17,12 @@ public interface UniqueIdGenerator {
 	 *         or passed the requested number
 	 */
 	boolean setNextUniqueId(String type, String id, Long nextUniqueId);
+
+	/**
+	 * Sets the next generated ID, optionally allowing the sequence to move backwards.
+	 * Callers allowing a decrease must skip IDs that are already in use.
+	 *
+	 * @return false for invalid input or a decrease when {@code allowDecrease} is false
+	 */
+	boolean setNextUniqueId(String type, String id, Long nextUniqueId, boolean allowDecrease);
 }

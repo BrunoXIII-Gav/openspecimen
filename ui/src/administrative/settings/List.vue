@@ -205,7 +205,7 @@
             <os-input-number v-model="ctx.mpiSequence.nextNumber" :min="1" :maxFractionDigits="0" />
           </div>
         </div>
-        <div v-t="'settings.biospecimen.mpi_sequence_note'">Existing MPIs are not modified.</div>
+        <div v-t="'settings.biospecimen.mpi_sequence_note'">You can enter a lower number. New MPIs will skip occupied numbers and use the next available number. Existing MPIs are not modified.</div>
       </template>
       <template #footer>
         <os-button text :label="$t('common.buttons.cancel')" @click="closeMpiSequenceDialog" />

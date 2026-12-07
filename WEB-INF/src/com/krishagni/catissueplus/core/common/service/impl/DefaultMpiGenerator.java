@@ -27,8 +27,20 @@ public class DefaultMpiGenerator implements MpiGenerator {
 	
 	@Override
 	public String generateMpi() {
-		Long uniqueId = daoFactory.getUniqueIdGenerator().getUniqueId("MPI", "MPI", mpiStartNumber - 1);
-		return String.format(mpiFormat, uniqueId.intValue());
+		String previousMpi = null;
+		while (true) {
+			Long uniqueId = daoFactory.getUniqueIdGenerator().getUniqueId("MPI", "MPI", mpiStartNumber - 1);
+			String mpi = String.format(mpiFormat, uniqueId);
+			if (mpi.equals(previousMpi)) {
+				throw new IllegalArgumentException("The configured MPI format must include the sequence number");
+			}
+
+			if (daoFactory.getParticipantDao().getByEmpi(mpi) == null) {
+				return mpi;
+			}
+
+			previousMpi = mpi;
+		}
 	}
 
 }

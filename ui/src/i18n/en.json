@@ -3117,7 +3117,7 @@
       "mpi_sequence": "Adjust MPI Sequence",
       "mpi_sequence_current": "Current Next MPI Number",
       "mpi_sequence_next": "Next MPI Number",
-      "mpi_sequence_note": "Existing MPIs are not modified.",
+      "mpi_sequence_note": "You can enter a lower number. New MPIs will skip occupied numbers and use the next available number. Existing MPIs are not modified.",
       "mpi_generator": "MPI Custom Generator",
       "mpi_generator_desc": "Custom Java class to auto-generate master patient index (MPI).",
       "mpi_pattern": "MPI RegEx Pattern",

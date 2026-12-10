@@ -38,7 +38,6 @@ import com.krishagni.catissueplus.core.common.errors.ErrorType;
 import com.krishagni.catissueplus.core.common.errors.OpenSpecimenException;
 import com.krishagni.catissueplus.core.common.events.RequestEvent;
 import com.krishagni.catissueplus.core.common.events.ResponseEvent;
-import com.krishagni.catissueplus.core.common.service.MpiGenerator;
 import com.krishagni.catissueplus.core.common.service.ObjectAccessor;
 import com.krishagni.catissueplus.core.common.util.LogUtil;
 
@@ -263,11 +262,15 @@ public class ParticipantServiceImpl implements ParticipantService, ObjectAccesso
 		
 		String existingEmpi = existing.getEmpi();
 		String newEmpi = newParticipant.getEmpi();
-		MpiGenerator generator = ParticipantUtil.getMpiGenerator();
-		if (generator != null && !StringUtils.equals(newEmpi, existingEmpi)) {
-			ose.addError(ParticipantErrorCode.MANUAL_MPI_NOT_ALLOWED);
-		} else if (generator == null && StringUtils.isNotBlank(newEmpi) && !newEmpi.equals(existingEmpi)) {
-			ParticipantUtil.ensureUniqueEmpi(daoFactory, newEmpi, ose);
+		if (!StringUtils.equals(newEmpi, existingEmpi)) {
+			AccessCtrlMgr.getInstance().ensureUpdateParticipantRights(existing);
+			if (StringUtils.isBlank(newEmpi)) {
+				if (ParticipantUtil.getMpiGenerator() != null) {
+					ose.addError(ParticipantErrorCode.EMPI_REQUIRED);
+				}
+			} else {
+				ParticipantUtil.ensureUniqueEmpi(daoFactory, newEmpi, ose);
+			}
 		}
 
 

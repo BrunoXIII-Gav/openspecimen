@@ -151,6 +151,7 @@ import pvSvc      from '@/common/services/PermissibleValue.js';
 import routerSvc  from '@/common/services/Router.js';
 import util       from '@/common/services/Util.js';
 import {CANDIDATE_PAGE_SIZE, candidateLookupSchema, candidateFilters, candidateRows} from '@/biospecimen/services/participant-candidates.mjs';
+import {isAutoPpid} from '@/biospecimen/services/cp-list-view.mjs';
 
 export default {
   props: ['cpr', 'participantId'],
@@ -276,6 +277,12 @@ export default {
     Promise.all(promises).then(
       ([fields, layout, twoStep, addOnLookupFail, lockedFields, cpEvents, eventsRules, candidateFields]) => {
         const formSchema = this.ctx.addEditFs = formUtil.getFormSchema(fields, layout);
+        if (isAutoPpid(this.dataCtx.cp)) {
+          formSchema.rows = formSchema.rows
+            .map(row => ({...row, fields: row.fields.filter(field => field.name !== 'cpr.ppid')}))
+            .filter(row => row.fields.length > 0);
+        }
+
         if (!cpr.id || cpr.id <= 0) {
           formUtil.setDefaultValues(formSchema, this.dataCtx);
         }
@@ -336,7 +343,7 @@ export default {
 
   computed: {
     name: function() {
-      return cprSvc.getFormattedTitle(this.dataCtx.cpr);
+      return cprSvc.getFormattedTitle(this.dataCtx.cpr, this.dataCtx.cp);
     },
 
     pname: function() {

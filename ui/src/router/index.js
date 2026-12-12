@@ -1708,7 +1708,7 @@ const routes = [
                     path: 'addedit',
                     name: 'ParticipantAddEdit',
                     component: () => import(/* webpackChunkName: "cp-view" */ '../biospecimen/participants/AddEdit.vue'),
-                    props: (route) => ({participantId: route.query.participantId})
+                    props: (route) => ({participantId: route.query.participantId, entryMode: route.query.entryMode})
                   },
                   {
                     path: 'addedit-form',

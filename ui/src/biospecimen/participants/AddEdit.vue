@@ -7,7 +7,8 @@
 
       <span class="os-title">
         <h3>
-          <span v-if="!dataCtx.cpr.id" v-t="'participants.register_participant'">Register Participant</span>
+          <span v-if="searchOnly" v-t="'participants.search_participant'">Search Participant</span>
+          <span v-else-if="!dataCtx.cpr.id" v-t="'participants.register_participant'">Register Participant</span>
           <span v-else-if="!ctx.header.leftTitle" v-t="{path: 'common.update', args: {name}}"></span>
           <span class="custom-title" v-else>
             <span v-t="{path: 'common.buttons.update'}">Update</span>
@@ -25,11 +26,13 @@
     </os-page-head>
 
     <os-page-body>
-      <!-- the lookup form is displayed only at the time of registering a new participant AND
-           (two step registration is enabled or lookup fields are configured -->
+      <!-- Search has its own entry; existing integrations can retain two-step registration. -->
       <os-form ref="lookupForm" :schema="ctx.lookupFs" :data="ctx.candidateData || dataCtx" v-if="showLookupForm && ctx.step == 'lookup'">
         <div>
-          <os-button primary :label="$t('common.buttons.lookup')" @click="lookup('lookupForm')" :disabled="ctx.candidateLoading" />
+          <os-message type="info" v-if="!ctx.lookupFields.length">{{ $t('participants.no_search_fields') }}</os-message>
+
+          <os-button primary :label="$t(searchOnly ? 'common.buttons.search' : 'common.buttons.lookup')"
+            @click="lookup('lookupForm')" :disabled="ctx.candidateLoading || !ctx.lookupFields.length" />
 
           <os-button secondary :label="$t('common.buttons.back')" @click="back" v-if="ctx.history.length > 0" />
 
@@ -64,7 +67,7 @@
 
               <div>
                 <os-button primary  @click="useSelectedMatch(rowObject)"
-                  :label="$t(!dataCtx.cpr.id || !(ctx.cpr.id > 0) ?
+                  :label="$t(searchOnly ? 'participants.open_participant' : !dataCtx.cpr.id || !(ctx.cpr.id > 0) ?
                   'participants.use_selected_match' : 'participants.merge_with_selected_part')" />
               </div>
             </div>
@@ -80,7 +83,7 @@
               <os-divider />
 
               <div class="buttons">
-                <os-button primary v-if="ctx.allowIgnoreMatches" :label="$t('participants.ignore_matches_proceed')"
+                <os-button primary v-if="!searchOnly && ctx.allowIgnoreMatches" :label="$t('participants.ignore_matches_proceed')"
                   @click="ignoreMatches" />
 
                 <os-button secondary :label="$t('common.buttons.back')" @click="back" v-if="ctx.history.length > 0" />
@@ -150,11 +153,11 @@ import formUtil   from '@/common/services/FormUtil.js';
 import pvSvc      from '@/common/services/PermissibleValue.js';
 import routerSvc  from '@/common/services/Router.js';
 import util       from '@/common/services/Util.js';
-import {CANDIDATE_PAGE_SIZE, candidateLookupSchema, candidateFilters, candidateRows} from '@/biospecimen/services/participant-candidates.mjs';
+import {CANDIDATE_PAGE_SIZE, candidateLookupSchema, candidateFilters, candidateRows, normalizeNrcSearch} from '@/biospecimen/services/participant-candidates.mjs';
 import {isAutoPpid} from '@/biospecimen/services/cp-list-view.mjs';
 
 export default {
-  props: ['cpr', 'participantId'],
+  props: ['cpr', 'participantId', 'entryMode'],
 
   inject: ['cpViewCtx'],
 
@@ -213,7 +216,7 @@ export default {
 
         selectMatchTs: {columns: []},
 
-        step: 'lookup',
+        step: !copy.id && this.entryMode === 'register' ? 'register' : 'lookup',
 
         history: [],
 
@@ -295,13 +298,13 @@ export default {
         }
 
         let lookupFields = fields.filter(field => field.lookupParticipant == true || field.participantLookup == true);
-        if (lookupFields.length == 0 && twoStep) {
+        if (lookupFields.length == 0 && (twoStep || this.searchOnly)) {
           lookupFields = cprSvc.getDefaultLookupFields(fields);
         }
 
         this.ctx.lookupFields = lookupFields;
         this.ctx.lookupFs = {rows: lookupFields.map(field => ({ fields: [field] }))};
-        if (Array.isArray(candidateFields) && (twoStep || lookupFields.length > 0)) {
+        if (Array.isArray(candidateFields) && (twoStep || lookupFields.length > 0 || this.searchOnly)) {
           this.ctx.candidateMode = true;
           this.ctx.lookupFs = candidateLookupSchema(fields, candidateFields);
           lookupFields = this.ctx.lookupFields = this.ctx.lookupFs.rows.flatMap(row => row.fields);
@@ -342,6 +345,10 @@ export default {
   },
 
   computed: {
+    searchOnly: function() {
+      return this.entryMode === 'search' && !this.dataCtx.cpr.id;
+    },
+
     name: function() {
       return cprSvc.getFormattedTitle(this.dataCtx.cpr, this.dataCtx.cp);
     },
@@ -365,7 +372,8 @@ export default {
     },
 
     showLookupForm: function() {
-      return !this.dataCtx.cpr.id && (this.ctx.lookupFields.length > 0 || this.ctx.twoStep);
+      return this.searchOnly || (this.entryMode !== 'register' && !this.dataCtx.cpr.id &&
+        (this.ctx.lookupFields.length > 0 || this.ctx.twoStep));
     },
 
     autoSelectedMatchCps: function() {
@@ -447,7 +455,9 @@ export default {
       }
 
       const {cpr} = this.dataCtx;
-      cprSvc.getMatchingParticipants(cpr).then(
+      const criteria = util.clone(cpr);
+      criteria.participant.empi = normalizeNrcSearch(criteria.participant.empi);
+      return cprSvc.getMatchingParticipants(criteria).then(
         matches => this._handleParticipantMatches(matches, {step: 'lookup', data: util.clone(cpr)})
       );
     },
@@ -467,9 +477,9 @@ export default {
         this.ctx.matchDetailsRequest = (this.ctx.matchDetailsRequest || 0) + 1;
         this.ctx.cpr = this.ctx.consents = {};
         this.ctx.matches = candidateRows(page.candidates, this.dataCtx.cp.id);
-        this.ctx.allowIgnoreMatches = this.ctx.addPatientOnLookupFail;
+        this.ctx.allowIgnoreMatches = !this.searchOnly && this.ctx.addPatientOnLookupFail;
         if (initial && !this.ctx.matches.length) {
-          if (!this.ctx.addPatientOnLookupFail) {
+          if (this.searchOnly || !this.ctx.addPatientOnLookupFail) {
             alertsSvc.error({code:'participants.no_matching_participant'});
             return;
           }
@@ -493,6 +503,11 @@ export default {
     },
 
     useSelectedMatch: function(match) {
+      if (this.searchOnly) {
+        routerSvc.goto('ParticipantsListItemDetail.Overview', {cpId: match.cpId, cprId: match.id});
+        return;
+      }
+
       this.ctx.history.unshift({
         step: 'choose_match',
         data: this._matchHistory()
@@ -530,6 +545,7 @@ export default {
     },
 
     saveOrUpdate: function(cpEvent, saveAsDraft, gotoConsents) {
+      if (this.searchOnly) return;
       if (!saveAsDraft && !this.$refs.cprForm.validate()) {
         return;
       }
@@ -538,9 +554,10 @@ export default {
       cpr.dataEntryStatus = saveAsDraft ? 'DRAFT' : 'COMPLETE';
       this.ctx.selectedEvent = cpEvent;
       this.ctx.gotoConsents = gotoConsents;
-      if (this.ctx.step == 'lookup') {
-        cprSvc.getMatchingParticipants(cpr).then(
-          matches => this._handleParticipantMatches(matches, {step: 'lookup', data: util.clone(cpr)})
+      if (this.ctx.step == 'lookup' || (!cpr.id && !cpr.participant.id)) {
+        const action = {step: this.ctx.step, data: util.clone(cpr)};
+        return cprSvc.getMatchingParticipants(cpr).then(
+          matches => this._handleParticipantMatches(matches, action)
         );
       } else {
         this._saveOrUpdate(cpr);
@@ -627,7 +644,7 @@ export default {
       ctx.candidateResults = false;
 
       ctx.matches = matches = this._flattenMatches(matches);
-      ctx.allowIgnoreMatches = matches.every(({matchedAttrs}) => matchedAttrs.length == 1 && matchedAttrs[0] == 'lnameAndDob');
+      ctx.allowIgnoreMatches = !this.searchOnly && matches.every(({matchedAttrs}) => matchedAttrs.length == 1 && matchedAttrs[0] == 'lnameAndDob');
 
       matches.forEach(
         match => {
@@ -642,7 +659,9 @@ export default {
 
       if (!matches || matches.length == 0) {
         // no matches found
-        if (this.dataCtx.cpr.id > 0) {
+        if (this.searchOnly) {
+          alertsSvc.error({code: 'participants.no_matching_participant'});
+        } else if (this.dataCtx.cpr.id > 0) {
           // editing an existing participant, save the participant
           this._saveOrUpdate(this.dataCtx.cpr);
         } else if (!ctx.addPatientOnLookupFail && this.showLookupForm) {

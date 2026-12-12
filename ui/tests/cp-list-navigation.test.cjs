@@ -130,3 +130,31 @@ test('an old global specimen-list URL redirects to PPID navigation and discards 
   assert.equal(instance.ctx.query, undefined);
   assert.deepEqual(JSON.parse(JSON.stringify(routes[0])), ['ParticipantsList', {cpId: 1}, {view: 'participants_list'}]);
 });
+
+test('register and search buttons enter separate flows and retain the rapid collection integration', async () => {
+  const routes = [];
+  const component = load('biospecimen/participants/List.vue', {
+    '@/common/services/Router.js': {goto: (...args) => routes.push(args)}
+  });
+  const instance = {ctx: {cp: {id: 1}}, _getRapidCollectionWf: async () => null};
+  await component.methods.addParticipant.call(instance);
+  component.methods.searchParticipant.call(instance);
+  assert.deepEqual(JSON.parse(JSON.stringify(routes)), [
+    ['ParticipantAddEdit', {cpId: 1, cprId: -1}, {entryMode: 'register'}],
+    ['ParticipantAddEdit', {cpId: 1, cprId: -1}, {entryMode: 'search'}]
+  ]);
+  instance._getRapidCollectionWf = async () => 9;
+  await component.methods.addParticipant.call(instance);
+  assert.equal(routes[2][0], 'tmWorkflowCreateInstance');
+});
+
+test('a configured patient ID column receives the NRC caption without changing IDs, sorting or data', () => {
+  const component = load('biospecimen/participants/List.vue');
+  const list = {columns: [{expr: 'Participant.empi', caption: 'ID Paciente'}], rows: [{data: ['NRC-4093'], hidden: {cprId: 27}}]};
+  const result = component.methods.transformParticipantList.call({ctx: {cp: {id: 1}}}, list);
+  assert.equal(result.columns[0].captionCode, 'cprs.empi');
+  assert.equal(result.columns[0].expr, 'Participant.empi');
+  assert.equal(result.rows, list.rows);
+  assert.equal(list.columns[0].captionCode, undefined);
+  assert.equal(component.methods.transformParticipantList.call({navigationOnly: true}, list), list);
+});

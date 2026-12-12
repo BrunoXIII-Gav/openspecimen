@@ -8,6 +8,12 @@ export const CANDIDATE_FIELDS = new Set([
 const DEFAULTS = ['cpr.participant.empi', 'cpr.participant.uid', 'cpr.participant.pmis',
   'cpr.participant.lastName', 'cpr.participant.birthDate'];
 
+export function normalizeNrcSearch(value) {
+  if (typeof value !== 'string') return value;
+  const code = value.trim();
+  return /^[0-9]+$/.test(code) ? 'NRC-' + code : code;
+}
+
 export function configuredCandidateFields(dictionary = {}) {
   const fields = dictionary.fields || [];
   const marked = fields.filter(field => field.lookupParticipant === true || field.participantLookup === true).map(field => field.name);
@@ -42,6 +48,7 @@ export function candidateFilters(fields, data) {
       value = value.trim();
       if (!value) continue;
     }
+    if (field.name === 'cpr.participant.empi') value = normalizeNrcSearch(value);
     filters[field.name] = value;
   }
   return filters;

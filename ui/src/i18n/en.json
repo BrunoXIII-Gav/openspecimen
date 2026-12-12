@@ -1913,6 +1913,9 @@
   "participants": {
     "following_candidates_found": "The following participant candidates were found:",
     "candidate_search_required": "Enter at least one search criterion.",
+    "search_participant": "Search Participant",
+    "open_participant": "Open Participant",
+    "no_search_fields": "No search fields are configured for this protocol.",
     "no_list_access": "You do not have permission to view this list.",
     "add_participant": "Add Participant",
     "add_multiple_specimens": "Add Multiple Specimens",

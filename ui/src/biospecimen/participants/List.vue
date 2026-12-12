@@ -25,8 +25,11 @@
       <os-page-toolbar>
         <template #default v-if="ctx.view == 'participants_list'">
           <span v-if="!ctx.selectedItems || ctx.selectedItems.length == 0">
-            <os-button left-icon="plus" :label="$t('participants.add_participant')"
+            <os-button left-icon="plus" :label="$t('participants.register_participant')"
               @click="addParticipant" v-if="!navigationOnly && ctx.cp.activityStatus != 'Closed' && ctx.access.regAllowed" />
+
+            <os-button left-icon="search" :label="$t('participants.search_participant')"
+              @click="searchParticipant" v-if="!navigationOnly && ctx.access.regAllowed" />
 
             <os-button left-icon="calendar-alt" :label="$t('participants.view_cp_details')"
               @click="$goto('CpDetail.Overview', {cpId: ctx.cp.id})" />
@@ -290,7 +293,10 @@ export default {
 
   methods: {
     transformParticipantList(list) {
-      return this.navigationOnly ? list : hideAutoPpidColumn(list, this.ctx.cp);
+      if (this.navigationOnly) return list;
+      return hideAutoPpidColumn({...list, columns: (list.columns || []).map(column =>
+        column.expr === 'Participant.empi' ? {...column, captionCode: 'cprs.empi'} : column
+      )}, this.ctx.cp);
     },
 
     openSelectedMatrix() {
@@ -353,8 +359,12 @@ export default {
       if (rapidWfId && rapidWfId > 0) {
         routerSvc.goto('tmWorkflowCreateInstance', {workflowId: rapidWfId}, {cpId: this.ctx.cp.id});
       } else {
-        routerSvc.goto('ParticipantAddEdit', {cpId: this.ctx.cp.id, cprId: -1});
+        routerSvc.goto('ParticipantAddEdit', {cpId: this.ctx.cp.id, cprId: -1}, {entryMode: 'register'});
       }
+    },
+
+    searchParticipant: function() {
+      routerSvc.goto('ParticipantAddEdit', {cpId: this.ctx.cp.id, cprId: -1}, {entryMode: 'search'});
     },
 
     editParticipants: function() {

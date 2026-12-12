@@ -78,7 +78,9 @@ class CollectionProtocolRegistration {
 
   async getDict(cpId) {
     return cpSvc.getDictFor(cpId, ['cpr', 'calcCpr'], 'cpr.participant.extensionDetail', cprSchema, this.getCustomFieldsForm)
-      .then(fields => contentSvc.filterFields(cpId, fields, 'ParticipantExtension'));
+      .then(fields => contentSvc.filterFields(cpId, fields, 'ParticipantExtension'))
+      .then(fields => fields.map(field => field.name === 'cpr.participant.empi' ?
+        {...field, labelCode: 'participants.empi'} : field));
   }
 
   async getLayout(cpId, cprFields) {

@@ -8,7 +8,7 @@ const {parse, compileTemplate} = require('@vue/compiler-sfc');
 const helpers = import('../src/biospecimen/services/participant-candidates.mjs');
 const clone = value => JSON.parse(JSON.stringify(value));
 
-async function component(service = {}) {
+async function component(service = {}, overrides = {}) {
   const filename = path.join(__dirname, '../src/biospecimen/participants/AddEdit.vue');
   const {descriptor} = parse(fs.readFileSync(filename, 'utf8'));
   assert.deepEqual(compileTemplate({source:descriptor.template.content, filename, id:'candidate-test'}).errors, []);
@@ -17,18 +17,21 @@ async function component(service = {}) {
   const dependencies = {
     '@/biospecimen/services/participant-candidates.mjs':{__esModule:true,...await helpers},
     '@/biospecimen/services/Cpr.js':service,
-    '@/common/services/Util.js':{clone}
+    '@/common/services/FormUtil.js': {createCustomFieldsMap() {}},
+    '@/common/services/Router.js': {getUrl: () => '/participants'},
+    '@/common/services/Util.js':{clone},
+    ...overrides
   };
   const module = {exports:{}};
   vm.runInNewContext(code, {module, exports:module.exports, require:name=>dependencies[name] || {}, setTimeout:callback=>callback()});
   return module.exports.default;
 }
 
-async function registration(service = {}, autoMpi = true) {
-  const view = await component(service);
+async function registration(service = {}, autoMpi = true, overrides = {}) {
+  const view = await component(service, overrides);
   const instance = {
     $ui: {global: {appProps: {auto_empi_enabled: autoMpi}}},
-    $refs: {lookupForm: {validate: () => true}, cprForm: {scrollToTop() {}}},
+    $refs: {lookupForm: {validate: () => true}, cprForm: {validate: () => true, scrollToTop() {}}},
     showLookupForm: true,
     dataCtx: {cp: {id: 1}, cpr: {cpId: 1, participant: {source: 'OpenSpecimen', lastName: 'Palacios'}}},
     ctx: {
@@ -123,7 +126,7 @@ test('an unmatched patient ID is used for searching but omitted from the new reg
     saveOrUpdate: async cpr => { saved = cpr; return cpr; }
   });
   await instance.lookup();
-  assert.equal(filters['cpr.participant.empi'], '2345234');
+  assert.equal(filters['cpr.participant.empi'], 'NRC-2345234');
   assert.equal(instance.ctx.step, 'register');
   assert.equal(instance.dataCtx.cpr.participant.empi, undefined);
   assert.equal(instance.dataCtx.cpr.participant.lastName, 'Palacios');
@@ -181,4 +184,106 @@ test('manual patient IDs remain available when automatic numbering is disabled',
   await instance.lookup();
   assert.equal(instance.ctx.step, 'register');
   assert.equal(instance.dataCtx.cpr.participant.empi, '2345234');
+});
+
+test('NRC searches accept digits or a complete code and preserve leading zeros and other criteria', async () => {
+  const {normalizeNrcSearch, candidateFilters} = await helpers;
+  assert.equal(normalizeNrcSearch(' 004093 '), 'NRC-004093');
+  assert.equal(normalizeNrcSearch('NRC-4093'), 'NRC-4093');
+  assert.equal(normalizeNrcSearch('EXT-4093'), 'EXT-4093');
+  const fields = [{name: 'cpr.participant.empi'}, {name: 'cpr.participant.phoneNumber'}];
+  const data = {cpr: {participant: {empi: '4093', phoneNumber: '5551234'}}};
+  assert.deepEqual(candidateFilters(fields, data), {
+    'cpr.participant.empi': 'NRC-4093', 'cpr.participant.phoneNumber': '5551234'
+  });
+  assert.equal(data.cpr.participant.empi, '4093');
+});
+
+test('legacy searches normalize only the lookup payload without changing the stored patient ID', async () => {
+  let criteria;
+  const instance = await registration({getMatchingParticipants: async cpr => { criteria = cpr; return []; }});
+  instance.ctx.candidateMode = false;
+  instance.dataCtx.cpr.participant.empi = '004093';
+  instance._handleParticipantMatches = () => {};
+  await instance.lookup();
+  assert.equal(criteria.participant.empi, 'NRC-004093');
+  assert.equal(instance.dataCtx.cpr.participant.empi, '004093');
+});
+
+test('registration entry opens the form while search entry always opens lookup, even without configured fields', async () => {
+  const view = await component();
+  const instance = {entryMode: 'register', cpViewCtx: {getCp: () => ({id: 1}), getRole: () => 'Coordinator'}};
+  Object.assign(instance, view.data.call(instance));
+  instance.ctx.lookupFields = [{name: 'cpr.participant.empi'}];
+  instance.ctx.twoStep = true;
+  instance.searchOnly = view.computed.searchOnly.call(instance);
+  assert.equal(instance.ctx.step, 'register');
+  assert.equal(view.computed.showLookupForm.call(instance), false);
+  instance.entryMode = 'search';
+  instance.searchOnly = view.computed.searchOnly.call(instance);
+  instance.ctx.lookupFields = [];
+  assert.equal(view.computed.showLookupForm.call(instance), true);
+});
+
+test('a search without results stays in search and never offers or saves a new registration', async () => {
+  const errors = [];
+  const instance = await registration({
+    searchCandidates: async () => ({startAt: 0, haveMore: false, candidates: []}),
+    saveOrUpdate: () => assert.fail('Search must not save participants')
+  }, true, {'@/common/services/Alerts.js': {error: error => errors.push(error)}});
+  instance.searchOnly = true;
+  await instance.lookup();
+  assert.equal(instance.ctx.step, 'lookup');
+  assert.equal(instance.ctx.allowIgnoreMatches, false);
+  assert.equal(instance.ctx.history.length, 0);
+  assert.equal(errors[0].code, 'participants.no_matching_participant');
+  await instance.saveOrUpdate();
+  instance.ctx.candidateMode = false;
+  instance._handleParticipantMatches([], {step: 'lookup', data: clone(instance.dataCtx.cpr)});
+  assert.equal(instance.ctx.step, 'lookup');
+  assert.equal(errors.length, 2);
+});
+
+test('opening a search result navigates to its existing registration without altering the search data', async () => {
+  const routes = [];
+  const instance = await registration({}, true, {'@/common/services/Router.js': {goto: (...args) => routes.push(args)}});
+  instance.searchOnly = true;
+  instance.ctx.step = 'choose_match';
+  const before = clone(instance.dataCtx.cpr);
+  instance.useSelectedMatch({id: 27, cpId: 2, participant: {id: 9, empi: 'NRC-4093'}});
+  assert.deepEqual(clone(routes[0]), ['ParticipantsListItemDetail.Overview', {cpId: 2, cprId: 27}]);
+  assert.deepEqual(instance.dataCtx.cpr, before);
+  assert.equal(instance.ctx.history.length, 0);
+});
+
+test('direct registration checks for duplicates before saving and retains the entered NRC', async () => {
+  let checked, saved;
+  const instance = await registration({
+    getMatchingParticipants: async cpr => { checked = clone(cpr); return []; },
+    saveOrUpdate: async cpr => { saved = cpr; return cpr; }
+  });
+  instance.ctx.step = 'register';
+  instance.showLookupForm = false;
+  instance.dataCtx.cpr.participant.empi = 'NRC-4093';
+  await instance.saveOrUpdate();
+  assert.equal(checked.participant.empi, 'NRC-4093');
+  assert.equal(saved.participant.empi, 'NRC-4093');
+});
+
+test('a duplicate NRC blocks saving a new participant and shows the existing match', async () => {
+  const instance = await registration({
+    getMatchingParticipants: async () => [{matchedAttrs: ['empi'], participant: {
+      id: 9, empi: 'NRC-4093', registeredCps: [{cpId: 1, cprId: 27}]
+    }}],
+    saveOrUpdate: () => assert.fail('A duplicate must be resolved before saving')
+  });
+  instance.ctx.step = 'register';
+  instance.showLookupForm = false;
+  instance._loadSelectMatchTabSchema = () => {};
+  instance.viewMatchingParticipantDetails = () => {};
+  await instance.saveOrUpdate();
+  assert.equal(instance.ctx.step, 'choose_match');
+  assert.equal(instance.ctx.allowIgnoreMatches, false);
+  assert.equal(instance.ctx.matches[0].id, 27);
+  assert.equal(instance.ctx.history[0].step, 'register');
 });

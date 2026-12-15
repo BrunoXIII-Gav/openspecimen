@@ -14,6 +14,10 @@ class CollectionProtocolRegistration {
 
   workflows = {};
 
+  getMpiPreview(cpId) {
+    return http.get('participants/mpi-preview', {cpId});
+  }
+
   async getCandidateFields(cpId) {
     const settings = await settingSvc.getSetting('biospecimen', 'participant_lookup_flow');
     // Preserve configured external/custom lookup integrations.

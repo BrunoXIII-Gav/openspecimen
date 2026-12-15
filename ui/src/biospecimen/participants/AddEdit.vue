@@ -95,8 +95,15 @@
         </os-list-view>
       </div>
 
-      <os-form ref="cprForm" :schema="ctx.addEditFs" :disabled-fields="ctx.lockedFields"
+      <os-form ref="cprForm" :schema="registrationFormSchema" :disabled-fields="ctx.lockedFields"
         :data="dataCtx" @input="handleInput($event)" v-else>
+        <template #mpiPreview>
+          <small v-if="ctx.mpiPreviewLoading || ctx.mpiPreviewFailed || !dataCtx.mpiPreview" aria-live="polite">
+            {{ $t(ctx.mpiPreviewLoading ? 'participants.mpi_preview_loading' :
+              ctx.mpiPreviewFailed ? 'participants.mpi_preview_failed' : 'participants.mpi_preview_unavailable') }}
+          </small>
+        </template>
+
         <template #message v-if="ctx.autoSelectedMatch">
           <os-message type="info">
             <span v-t="{path: 'participants.following_match_found', args: {cps: autoSelectedMatchCps}}">
@@ -188,6 +195,8 @@ export default {
       dataCtx: {
         cpr: copy,
 
+        mpiPreview: '',
+
         objName: 'cpr',
 
         objCustomFields: 'cpr.participant.extensionDetail.attrsMap',
@@ -213,6 +222,10 @@ export default {
         candidateStartAt: 0,
         candidateHaveMore: false,
         candidateRequest: 0,
+
+        mpiPreviewRequest: 0,
+        mpiPreviewLoading: false,
+        mpiPreviewFailed: false,
 
         selectMatchTs: {columns: []},
 
@@ -341,12 +354,39 @@ export default {
 
   beforeUnmount() {
     ++this.ctx.candidateRequest;
+    ++this.ctx.mpiPreviewRequest;
     this.ctx.matchDetailsRequest = (this.ctx.matchDetailsRequest || 0) + 1;
+  },
+
+  watch: {
+    showMpiPreview: {
+      immediate: true,
+      handler() {
+        this._loadMpiPreview();
+      }
+    }
   },
 
   computed: {
     searchOnly: function() {
       return this.entryMode === 'search' && !this.dataCtx.cpr.id;
+    },
+
+    showMpiPreview: function() {
+      const {cpr} = this.dataCtx;
+      return !this.searchOnly && !(cpr.id > 0) && !(cpr.participant.id > 0) &&
+        this.$ui.global.appProps.auto_empi_enabled &&
+        (this.ctx.step === 'register' || (this.ctx.step === 'lookup' && !this.showLookupForm)) &&
+        this.ctx.addEditFs.rows.some(row => row.fields.some(field => field.name === 'cpr.participant.empi'));
+    },
+
+    registrationFormSchema: function() {
+      if (!this.showMpiPreview) return this.ctx.addEditFs;
+      return {...this.ctx.addEditFs, rows: this.ctx.addEditFs.rows.map(row => ({...row,
+        fields: row.fields.map(field => field.name === 'cpr.participant.empi' ?
+          {...field, name: 'mpiPreview', type: 'text', defaultValue: undefined,
+            validations: {}, disableWhen: 'true'} : field)
+      }))};
     },
 
     name: function() {
@@ -416,6 +456,33 @@ export default {
   },
 
   methods: {
+    _loadMpiPreview: async function() {
+      const request = ++this.ctx.mpiPreviewRequest;
+      this.dataCtx.mpiPreview = '';
+      this.ctx.mpiPreviewLoading = false;
+      this.ctx.mpiPreviewFailed = false;
+      if (!this.showMpiPreview) return;
+      this.ctx.mpiPreviewLoading = true;
+      try {
+        const preview = await cprSvc.getMpiPreview(this.dataCtx.cp.id);
+        if (request === this.ctx.mpiPreviewRequest && this.showMpiPreview) {
+          this.dataCtx.mpiPreview = typeof preview?.empi === 'string' ? preview.empi : '';
+        }
+      } catch {
+        if (request === this.ctx.mpiPreviewRequest) this.ctx.mpiPreviewFailed = true;
+      } finally {
+        if (request === this.ctx.mpiPreviewRequest) this.ctx.mpiPreviewLoading = false;
+      }
+    },
+
+    _registrationPayload: function(cpr) {
+      const result = util.clone(cpr);
+      if (this.$ui.global.appProps.auto_empi_enabled && !(result.id > 0) && !(result.participant.id > 0)) {
+        delete result.participant.empi;
+      }
+      return result;
+    },
+
     handleInput: function({field, value}) {
       const cpr = this.dataCtx.cpr;
       const p = cpr.participant;
@@ -556,7 +623,7 @@ export default {
       this.ctx.gotoConsents = gotoConsents;
       if (this.ctx.step == 'lookup' || (!cpr.id && !cpr.participant.id)) {
         const action = {step: this.ctx.step, data: util.clone(cpr)};
-        return cprSvc.getMatchingParticipants(cpr).then(
+        return cprSvc.getMatchingParticipants(this._registrationPayload(cpr)).then(
           matches => this._handleParticipantMatches(matches, action)
         );
       } else {
@@ -634,9 +701,9 @@ export default {
     },
 
     _saveOrUpdate: function(cpr) {
-      const toSave = util.clone(cpr);
+      const toSave = this._registrationPayload(cpr);
       toSave.participant.source = 'OpenSpecimen';
-      cprSvc.saveOrUpdate(toSave).then(savedCpr => this._navToNextView(savedCpr));
+      return cprSvc.saveOrUpdate(toSave).then(savedCpr => this._navToNextView(savedCpr));
     },
 
     _handleParticipantMatches(matches, action) {

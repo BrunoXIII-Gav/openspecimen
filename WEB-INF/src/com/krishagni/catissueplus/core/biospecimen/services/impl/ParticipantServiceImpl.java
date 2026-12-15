@@ -39,6 +39,7 @@ import com.krishagni.catissueplus.core.common.errors.OpenSpecimenException;
 import com.krishagni.catissueplus.core.common.events.RequestEvent;
 import com.krishagni.catissueplus.core.common.events.ResponseEvent;
 import com.krishagni.catissueplus.core.common.service.ObjectAccessor;
+import com.krishagni.catissueplus.core.common.service.MpiGenerator;
 import com.krishagni.catissueplus.core.common.util.LogUtil;
 
 public class ParticipantServiceImpl implements ParticipantService, ObjectAccessor {
@@ -60,6 +61,20 @@ public class ParticipantServiceImpl implements ParticipantService, ObjectAccesso
 
 	public void setLookupFactory(ParticipantLookupFactoryImpl lookupFactory) {
 		this.lookupFactory = lookupFactory;
+	}
+
+	@Override
+	@PlusTransactional
+	public ResponseEvent<String> previewMpi(RequestEvent<Long> req) {
+		try {
+			ensureCandidateSearchRights(req.getPayload());
+			MpiGenerator generator = ParticipantUtil.getMpiGenerator();
+			return ResponseEvent.response(generator == null ? null : generator.previewMpi());
+		} catch (OpenSpecimenException error) {
+			return ResponseEvent.error(error);
+		} catch (Exception error) {
+			return ResponseEvent.serverError(error);
+		}
 	}
 
 	@Override

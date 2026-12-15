@@ -18,6 +18,18 @@ import static org.junit.Assert.assertTrue;
 public class UniqueIdGeneratorTest {
 
 	@Test
+	public void previewDoesNotCreateASequenceOrConsumeItsFirstNumber() {
+		Fixture fixture = new Fixture();
+		assertEquals(Long.valueOf(4260), fixture.ids.getNextUniqueId("MPI", "MPI", 4260L));
+		assertEquals(Long.valueOf(4260), fixture.ids.getNextUniqueId("MPI", "MPI", 4260L));
+		assertTrue(fixture.sequences.isEmpty());
+		assertFalse(fixture.locked);
+		assertEquals(Long.valueOf(4260), fixture.ids.getUniqueId("MPI", "MPI", 4259L));
+		assertEquals(Long.valueOf(4261), fixture.ids.getNextUniqueId("MPI", "MPI", 4260L));
+		assertEquals(Long.valueOf(4261), fixture.ids.getUniqueId("MPI", "MPI", 4259L));
+	}
+
+	@Test
 	public void canLowerMpiSequenceAndContinueFromRequestedNumber() {
 		Fixture fixture = new Fixture();
 		assertTrue(fixture.ids.setNextUniqueId("MPI", "MPI", 4260L));

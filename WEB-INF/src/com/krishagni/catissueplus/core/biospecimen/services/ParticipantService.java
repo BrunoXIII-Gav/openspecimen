@@ -13,6 +13,8 @@ import com.krishagni.catissueplus.core.common.events.RequestEvent;
 import com.krishagni.catissueplus.core.common.events.ResponseEvent;
 
 public interface ParticipantService {
+	ResponseEvent<String> previewMpi(RequestEvent<Long> req);
+
 	ResponseEvent<List<String>> getCandidateFields(RequestEvent<Long> req);
 	ResponseEvent<ParticipantCandidatePage> searchCandidates(RequestEvent<ParticipantCandidateSearch> req);
 	ResponseEvent<List<MatchedParticipantsList>> getMatchingParticipants(RequestEvent<List<ParticipantDetail>> req);

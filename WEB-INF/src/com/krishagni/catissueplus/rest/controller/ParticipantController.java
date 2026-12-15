@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -40,6 +41,14 @@ public class ParticipantController {
 	
 	@Autowired
 	private FormService formSvc;
+
+	@RequestMapping(method = RequestMethod.GET, value = "/mpi-preview")
+	@ResponseStatus(HttpStatus.OK)
+	@ResponseBody
+	public Map<String, String> previewMpi(@RequestParam("cpId") Long cpId, HttpServletResponse httpResponse) {
+		httpResponse.setHeader("Cache-Control", "no-store");
+		return Collections.singletonMap("empi", response(participantSvc.previewMpi(request(cpId))));
+	}
 
 	@RequestMapping(method = RequestMethod.GET, value = "/candidate-fields")
 	@ResponseStatus(HttpStatus.OK)

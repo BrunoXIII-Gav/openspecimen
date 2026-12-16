@@ -74,15 +74,20 @@ public class ParticipantCandidateServiceTest {
       Object previousRbac=rbacField.get(manager),previousBs=bsField.get(manager);
       rbacField.set(manager,rbac); bsField.set(manager,biospecimen);
       try {
-        var config=new ConfigUtil(); field(ConfigUtil.class,"cfgSvc").set(config,proxy(ConfigurationService.class,(name,args)->true));
+        var config=new ConfigUtil(); field(ConfigUtil.class,"cfgSvc").set(config,proxy(ConfigurationService.class,(name,args)->name.equals("getStrSetting")?null:true));
         Field configSingleton=field(ConfigUtil.class,"instance"); restore.put(configSingleton,configSingleton.get(null)); configSingleton.set(null,config);
         var service=new ParticipantServiceImpl(); service.setDaoFactory(biospecimen);
         var input=new ParticipantCandidateSearch(); input.setCpId(1L); input.setFilters(Map.of("cpr.participant.lastName"," Palacios "));
         var user=new User(); user.setId(3L); user.setType(User.Type.NONE); user.setInstitute(institute); AuthUtil.setCurrentUser(user);
         var denied=service.searchCandidates(new RequestEvent<>(input));
         assertFalse(denied.isSuccessful()); assertTrue(denied.getError().containsError(RbacErrorCode.ACCESS_DENIED)); assertTrue(calls.isEmpty());
+        var previewDenied=service.previewMpi(new RequestEvent<>(1L));
+        assertFalse(previewDenied.isSuccessful()); assertTrue(previewDenied.getError().containsError(RbacErrorCode.ACCESS_DENIED));
         createOnly[0]=true;
         service.getCandidateFields(new RequestEvent<>(1L)).throwErrorIfUnsuccessful();
+        var preview=service.previewMpi(new RequestEvent<>(1L));
+        preview.throwErrorIfUnsuccessful(); assertNull(preview.getPayload()); assertTrue(calls.isEmpty());
+        assertFalse(service.previewMpi(new RequestEvent<>(0L)).isSuccessful());
         denied=service.searchCandidates(new RequestEvent<>(input));
         assertFalse(denied.isSuccessful()); assertTrue(denied.getError().containsError(RbacErrorCode.ACCESS_DENIED)); assertTrue(calls.isEmpty());
         user.setType(User.Type.SUPER);

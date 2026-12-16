@@ -8,6 +8,7 @@ import com.krishagni.catissueplus.core.common.service.MpiGenerator;
 
 @Configurable
 public class DefaultMpiGenerator implements MpiGenerator {
+	private static final int MAX_PREVIEW_LOOKUPS = 1000;
 
 	@Autowired
 	private DaoFactory daoFactory;
@@ -41,6 +42,27 @@ public class DefaultMpiGenerator implements MpiGenerator {
 
 			previousMpi = mpi;
 		}
+	}
+
+	@Override
+	public String previewMpi() {
+		long candidate = daoFactory.getUniqueIdGenerator().getNextUniqueId("MPI", "MPI", mpiStartNumber);
+		// A preview never creates, locks or advances the sequence. Limit lookups when
+		// an administrator has moved the cursor far into an occupied range.
+		for (int attempt = 0; attempt < MAX_PREVIEW_LOOKUPS && candidate > 0; ++attempt) {
+			String mpi = String.format(mpiFormat, candidate);
+			if (mpi.equals(String.format(mpiFormat, candidate - 1))) {
+				throw new IllegalArgumentException("The configured MPI format must include the sequence number");
+			}
+			if (daoFactory.getParticipantDao().getByEmpi(mpi) == null) {
+				return mpi;
+			}
+			if (candidate == Long.MAX_VALUE) {
+				return null;
+			}
+			++candidate;
+		}
+		return null;
 	}
 
 }

@@ -1862,6 +1862,9 @@
   "participants": {
     "following_candidates_found": "Se encontraron los siguientes participantes candidatos:",
     "candidate_search_required": "Introduce al menos un criterio de búsqueda.",
+    "mpi_preview_loading": "Consultando el NRC provisional…",
+    "mpi_preview_failed": "No se pudo consultar la vista previa. El NRC definitivo se asignará al guardar.",
+    "mpi_preview_unavailable": "El NRC definitivo se asignará al guardar.",
     "search_participant": "Buscar participante",
     "open_participant": "Abrir participante",
     "no_search_fields": "No hay campos de búsqueda configurados para este protocolo.",

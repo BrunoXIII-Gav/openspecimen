@@ -36,6 +36,7 @@ async function registration(service = {}, autoMpi = true, overrides = {}) {
     dataCtx: {cp: {id: 1}, cpr: {cpId: 1, participant: {source: 'OpenSpecimen', lastName: 'Palacios'}}},
     ctx: {
       step: 'lookup', candidateMode: true, candidateRequest: 0, candidateLoading: false,
+      mpiPreviewRequest: 0, mpiPreviewLoading: false, mpiPreviewFailed: false,
       addPatientOnLookupFail: true, history: [],
       lookupFields: [{name: 'cpr.participant.empi'}, {name: 'cpr.participant.lastName'}],
       candidateData: {cpr: {participant: {empi: '2345234', lastName: 'Palacios'}}}
@@ -256,7 +257,7 @@ test('opening a search result navigates to its existing registration without alt
   assert.equal(instance.ctx.history.length, 0);
 });
 
-test('direct registration checks for duplicates before saving and retains the entered NRC', async () => {
+test('direct automatic registration checks demographics and lets the server allocate the NRC', async () => {
   let checked, saved;
   const instance = await registration({
     getMatchingParticipants: async cpr => { checked = clone(cpr); return []; },
@@ -266,8 +267,9 @@ test('direct registration checks for duplicates before saving and retains the en
   instance.showLookupForm = false;
   instance.dataCtx.cpr.participant.empi = 'NRC-4093';
   await instance.saveOrUpdate();
-  assert.equal(checked.participant.empi, 'NRC-4093');
-  assert.equal(saved.participant.empi, 'NRC-4093');
+  assert.equal(checked.participant.empi, undefined);
+  assert.equal(saved.participant.empi, undefined);
+  assert.equal(instance.dataCtx.cpr.participant.empi, 'NRC-4093');
 });
 
 test('a duplicate NRC blocks saving a new participant and shows the existing match', async () => {
@@ -286,4 +288,116 @@ test('a duplicate NRC blocks saving a new participant and shows the existing mat
   assert.equal(instance.ctx.allowIgnoreMatches, false);
   assert.equal(instance.ctx.matches[0].id, 27);
   assert.equal(instance.ctx.history[0].step, 'register');
+});
+
+async function previewRegistration(service = {}) {
+  const instance = await registration(service);
+  const view = await component(service);
+  instance.ctx.step = 'register';
+  instance.showLookupForm = false;
+  instance.ctx.addEditFs = {rows: [{fields: [{name: 'cpr.participant.empi', type: 'text',
+    labelCode: 'participants.empi', defaultValue: 'OLD', validations: {required: true}}]}]};
+  Object.defineProperty(instance, 'showMpiPreview', {get: () => view.computed.showMpiPreview.call(instance)});
+  Object.defineProperty(instance, 'registrationFormSchema', {get: () => view.computed.registrationFormSchema.call(instance)});
+  return {instance, view};
+}
+
+test('an automatic NRC preview is read only, has no required validation, and stays outside the patient payload', async () => {
+  const {instance} = await previewRegistration({getMpiPreview: async cpId => {
+    assert.equal(cpId, 1);
+    return {empi: 'NRC-004260'};
+  }});
+  await instance._loadMpiPreview();
+  assert.equal(instance.dataCtx.mpiPreview, 'NRC-004260');
+  assert.equal(instance.dataCtx.cpr.participant.empi, undefined);
+  const field = instance.registrationFormSchema.rows[0].fields[0];
+  assert.equal(field.name, 'mpiPreview');
+  assert.equal(field.disableWhen, 'true');
+  assert.equal(Object.keys(field.validations).length, 0);
+  assert.equal(field.defaultValue, undefined);
+  assert.equal(instance.ctx.addEditFs.rows[0].fields[0].name, 'cpr.participant.empi');
+  assert.equal(instance.ctx.addEditFs.rows[0].fields[0].validations.required, true);
+});
+
+test('saving confirms the server NRC even when it differs from the preview and never submits the preview', async () => {
+  let criteria, saved, navigated;
+  const {instance} = await previewRegistration({
+    getMpiPreview: async () => ({empi: 'NRC-4260'}),
+    getMatchingParticipants: async cpr => { criteria = clone(cpr); return []; },
+    saveOrUpdate: async cpr => {
+      saved = clone(cpr);
+      return {...cpr, id: 27, participant: {...cpr.participant, id: 9, empi: 'NRC-4261'}};
+    }
+  });
+  instance._navToNextView = cpr => { navigated = cpr; };
+  await instance._loadMpiPreview();
+  await instance.saveOrUpdate();
+  await Promise.resolve();
+  assert.equal('empi' in criteria.participant, false);
+  assert.equal('empi' in saved.participant, false);
+  assert.equal('mpiPreview' in saved, false);
+  assert.equal(navigated.participant.empi, 'NRC-4261');
+  assert.equal(instance.dataCtx.mpiPreview, 'NRC-4260');
+});
+
+test('failure or an unsupported preview does not prevent automatic registration', async () => {
+  for (const getMpiPreview of [async () => { throw new Error('Unavailable'); }, async () => ({empi: null})]) {
+    let saved;
+    const {instance} = await previewRegistration({getMpiPreview,
+      saveOrUpdate: async cpr => { saved = cpr; return cpr; }});
+    await instance._loadMpiPreview();
+    assert.equal(instance.dataCtx.mpiPreview, '');
+    assert.equal(instance.ctx.mpiPreviewLoading, false);
+    await instance._saveOrUpdate(instance.dataCtx.cpr);
+    assert.equal('empi' in saved.participant, false);
+  }
+});
+
+test('search, edit, an existing patient, manual IDs and hidden NRC fields do not request previews', async () => {
+  const scenarios = [
+    instance => { instance.searchOnly = true; },
+    instance => { instance.dataCtx.cpr.id = 27; },
+    instance => { instance.dataCtx.cpr.participant.id = 9; },
+    instance => { instance.$ui.global.appProps.auto_empi_enabled = false; },
+    instance => { instance.ctx.step = 'choose_match'; },
+    instance => { instance.ctx.addEditFs.rows = []; }
+  ];
+  for (const change of scenarios) {
+    const {instance} = await previewRegistration({getMpiPreview: () => assert.fail('Preview is inapplicable')});
+    instance.dataCtx.cpr.participant.empi = 'EXISTING';
+    change(instance);
+    assert.equal(!!instance.showMpiPreview, false);
+    assert.equal(instance.registrationFormSchema, instance.ctx.addEditFs);
+    await instance._loadMpiPreview();
+    assert.equal(instance.dataCtx.cpr.participant.empi, 'EXISTING');
+  }
+});
+
+test('late preview responses cannot replace the code after choosing an existing patient or leaving the page', async () => {
+  for (const leave of [false, true]) {
+    let complete;
+    const {instance, view} = await previewRegistration({getMpiPreview: () => new Promise(resolve => { complete = resolve; })});
+    const pending = instance._loadMpiPreview();
+    if (leave) {
+      view.beforeUnmount.call(instance);
+    } else {
+      instance.dataCtx.cpr.participant = {id: 9, empi: 'NRC-100'};
+      await instance._loadMpiPreview();
+    }
+    complete({empi: 'NRC-4260'});
+    await pending;
+    assert.equal(instance.dataCtx.mpiPreview, '');
+    if (!leave) assert.equal(instance.dataCtx.cpr.participant.empi, 'NRC-100');
+  }
+});
+
+test('existing and manual NRCs are preserved in save payloads', async () => {
+  for (const autoMpi of [true, false]) {
+    let saved;
+    const instance = await registration({saveOrUpdate: async cpr => { saved = cpr; return cpr; }}, autoMpi);
+    instance.dataCtx.cpr.participant = {empi: 'NRC-004093'};
+    if (autoMpi) instance.dataCtx.cpr.participant.id = 9;
+    await instance._saveOrUpdate(instance.dataCtx.cpr);
+    assert.equal(saved.participant.empi, 'NRC-004093');
+  }
 });

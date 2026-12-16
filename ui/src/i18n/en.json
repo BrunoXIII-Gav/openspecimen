@@ -1913,6 +1913,9 @@
   "participants": {
     "following_candidates_found": "The following participant candidates were found:",
     "candidate_search_required": "Enter at least one search criterion.",
+    "mpi_preview_loading": "Loading provisional patient code…",
+    "mpi_preview_failed": "The preview could not be loaded. The final patient code will be assigned when saved.",
+    "mpi_preview_unavailable": "The final patient code will be assigned when saved.",
     "search_participant": "Search Participant",
     "open_participant": "Open Participant",
     "no_search_fields": "No search fields are configured for this protocol.",

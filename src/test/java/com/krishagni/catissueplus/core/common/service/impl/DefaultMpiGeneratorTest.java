@@ -2,6 +2,8 @@ package com.krishagni.catissueplus.core.common.service.impl;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
@@ -18,6 +20,7 @@ import com.krishagni.catissueplus.core.biospecimen.domain.Participant;
 import com.krishagni.catissueplus.core.biospecimen.repository.DaoFactory;
 import com.krishagni.catissueplus.core.biospecimen.repository.ParticipantDao;
 import com.krishagni.catissueplus.core.common.repository.UniqueIdGenerator;
+import com.krishagni.catissueplus.core.common.service.MpiGenerator;
 
 public class DefaultMpiGeneratorTest {
 	@Test
@@ -107,6 +110,72 @@ public class DefaultMpiGeneratorTest {
 		AtomicLong sequence = new AtomicLong(0);
 		UniqueIdGenerator ids = proxy(UniqueIdGenerator.class, (method, args) -> sequence.incrementAndGet());
 		generator("MPI", ids, proxy(ParticipantDao.class, (method, args) -> new Participant())).generateMpi();
+	}
+
+	@Test
+	public void repeatedPreviewsDoNotAllocateAndSavingUsesTheCurrentSequence() throws Exception {
+		AtomicLong sequence = new AtomicLong(4259);
+		UniqueIdGenerator ids = proxy(UniqueIdGenerator.class, (method, args) -> {
+			assertEquals("MPI", args[0]);
+			assertEquals("MPI", args[1]);
+			if (method.equals("getNextUniqueId")) return sequence.get() + 1;
+			assertEquals("getUniqueId", method);
+			return sequence.incrementAndGet();
+		});
+		Set<String> occupied = new HashSet<>();
+		DefaultMpiGenerator generator = generator("NRC-%d", ids,
+			proxy(ParticipantDao.class, (method, args) -> occupied.contains(args[0]) ? new Participant() : null));
+		assertEquals("NRC-4260", generator.previewMpi());
+		assertEquals("NRC-4260", generator.previewMpi());
+		assertEquals(4259, sequence.get());
+		// Another user saves while the first user still has their provisional NRC.
+		occupied.add(generator.generateMpi());
+		assertEquals("NRC-4261", generator.generateMpi());
+		assertEquals(4261, sequence.get());
+	}
+
+	@Test
+	public void previewUsesConfiguredStartAndSkipsOccupiedCodesWithoutMovingTheCursor() throws Exception {
+		UniqueIdGenerator ids = proxy(UniqueIdGenerator.class, (method, args) -> {
+			assertEquals("getNextUniqueId", method);
+			assertArrayEquals(new Object[] {"MPI", "MPI", 500L}, args);
+			return 500L;
+		});
+		DefaultMpiGenerator generator = generator("NRC-%06d", ids, proxy(ParticipantDao.class,
+			(method, args) -> Set.of("NRC-000500", "NRC-000501").contains(args[0]) ? new Participant() : null));
+		Field start = DefaultMpiGenerator.class.getDeclaredField("mpiStartNumber");
+		start.setAccessible(true);
+		start.set(generator, 500L);
+		assertEquals("NRC-000502", generator.previewMpi());
+		assertEquals("NRC-000502", generator.previewMpi());
+	}
+
+	@Test
+	public void previewBoundsOccupiedLookupsAndDoesNotWrapPastTheLargestNumber() throws Exception {
+		AtomicLong lookups = new AtomicLong();
+		UniqueIdGenerator ids = proxy(UniqueIdGenerator.class, (method, args) -> {
+			assertEquals("getNextUniqueId", method);
+			return 1L;
+		});
+		ParticipantDao participants = proxy(ParticipantDao.class, (method, args) -> {
+			lookups.incrementAndGet();
+			return new Participant();
+		});
+		assertNull(generator("NRC-%d", ids, participants).previewMpi());
+		assertEquals(1000, lookups.get());
+		UniqueIdGenerator last = proxy(UniqueIdGenerator.class, (method, args) -> Long.MAX_VALUE);
+		assertNull(generator("NRC-%d", last, participants).previewMpi());
+		assertEquals(1001, lookups.get());
+	}
+
+	@Test
+	public void previewRejectsInvalidFormatsAndCustomGeneratorsCanDeclineWithoutAllocating() throws Exception {
+		UniqueIdGenerator ids = proxy(UniqueIdGenerator.class, (method, args) -> 1L);
+		ParticipantDao participants = proxy(ParticipantDao.class, (method, args) -> null);
+		assertThrows(IllegalArgumentException.class, () -> generator("NRC", ids, participants).previewMpi());
+		assertThrows(IllegalArgumentException.class, () -> generator("NRC-%q", ids, participants).previewMpi());
+		MpiGenerator custom = () -> { throw new AssertionError("A preview cannot call the allocating method"); };
+		assertNull(custom.previewMpi());
 	}
 
 	private DefaultMpiGenerator generator(String format, UniqueIdGenerator ids, ParticipantDao participants) throws Exception {
